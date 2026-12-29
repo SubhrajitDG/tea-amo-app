@@ -1,0 +1,1 @@
+{"name":"tea-amo","private":true,"type":"module","scripts":{"data":"node scripts/build-data.mjs","dev":"npm run data && vite","build":"npm run data && vite build","preview":"vite preview"},"dependencies":{"preact":"^11.3.0"},"devDependencies":{"@preact/preset-vite":"^2.10.6","typescript":"^7.1.2","vite":"^6.4.6"}}
