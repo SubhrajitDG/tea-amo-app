@@ -1,5 +1,5 @@
 import {render} from 'preact';
-import {useState,useEffect} from 'preact/hooks';
+import {useState,useEffect,useRef} from 'preact/hooks';
 import {createClient} from '@supabase/supabase-js';
 import {Icon} from '../ui';
 import './admin.css';
@@ -12,6 +12,14 @@ const fail=(e:any)=>e?.message||String(e);
 /** make a whole table row open its page (links inside still work) */
 const row=(h:string)=>({style:'cursor:pointer',onClick:(e:any)=>{if(!e.target.closest('a,button'))go(h)}});
 const must=(r:{data:any;error:any}):any=>{if(r.error)throw r.error;return r.data};
+
+function Confirm({title,body,yes,busy,onYes,onNo}:{title:string;body:string;yes:string;busy:boolean;onYes:()=>void;onNo:()=>void}){
+  const r=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{r.current?.showModal()},[]);
+  return <dialog ref={r} class="dlg" onClose={onNo} onClick={e=>{if(e.target===r.current)onNo()}}>
+    <div class="dlg-i" aria-hidden="true">!</div><h2>{title}</h2><p>{body}</p>
+    <div class="dlg-b"><button class="ab" onClick={onNo} autofocus>Cancel</button><button class="ab d" disabled={busy} onClick={onYes}>{busy?'Deleting…':yes}</button></div></dialog>;
+}
 
 function useRoute(){
   const get=()=>location.hash.replace(/^#\/admin\/?/,'').split('/');
@@ -98,12 +106,14 @@ function RecipeEdit({id}:{id:string}){
       if(oldS.length)must(await db.from('recipe_steps').delete().in('id',oldS).select('id'));
       go('/recipes');
     }catch(e){setErr(fail(e))}setBusy(false)};
-  const del=async()=>{if(!confirm(`Delete "${r.name}" permanently?`))return;try{must(await db.from('recipes').delete().eq('id',id).select('id'));go('/recipes')}catch(e){setErr(fail(e))}};
+  const [ask,setAsk]=useState(false);
+  const del=async()=>{setBusy(true);try{must(await db.from('recipes').delete().eq('id',id).select('id'));go('/recipes')}catch(e){setErr(fail(e));setAsk(false)}setBusy(false)};
   if(!ok&&!err)return <p>Loading…</p>;
   const vsel=(v:string,on:(v:string)=>void)=><select value={v} onChange={e=>on(e.currentTarget.value)} aria-label="Version"><option value="">All versions</option>{vlist.map(x=><option>{x}</option>)}</select>;
   return <><div class="head"><h1>{isNew?'New recipe':'Edit recipe'}</h1><span class="sp"/>
-    {!isNew&&<button class="ab" onClick={del}>Delete</button>}<a class="ab" href="#/admin/recipes">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
+    {!isNew&&<button class="ab dz" onClick={()=>setAsk(true)}>Delete</button>}<a class="ab" href="#/admin/recipes">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
     {err&&<div class="msg">{err}</div>}
+    {ask&&<Confirm title={`Delete "${r.name}"?`} body="This permanently removes the recipe, its ingredients and steps from the tablet. It cannot be undone. If you only want it hidden, set it to Draft instead." yes="Delete recipe" busy={busy} onYes={del} onNo={()=>setAsk(false)}/>}
     <div class="form"><div class="panel">
       <div class="f"><label>Name</label><input value={r.name} onInput={e=>setR({...r,name:e.currentTarget.value})}/></div>
       <div class="f"><label>Serving standard</label><input value={r.serving_text} onInput={e=>setR({...r,serving_text:e.currentTarget.value})} placeholder="e.g. Serving glass: 200 ml"/></div>
@@ -187,11 +197,13 @@ function ChecklistEdit({id}:{id:string}){
       if(clean.length)must(await db.from('checklist_items').insert(clean.map((text,sort)=>({checklist_id:cid,sort,text}))).select('id'));
       if(old.length)must(await db.from('checklist_items').delete().in('id',old).select('id'));
       go('/checklists')}catch(e){setErr(fail(e))}setBusy(false)};
-  const del=async()=>{if(!confirm(`Delete checklist "${name}"?`))return;try{must(await db.from('checklists').delete().eq('id',id).select('id'));go('/checklists')}catch(e){setErr(fail(e))}};
+  const [ask,setAsk]=useState(false);
+  const del=async()=>{setBusy(true);try{must(await db.from('checklists').delete().eq('id',id).select('id'));go('/checklists')}catch(e){setErr(fail(e));setAsk(false)}setBusy(false)};
   if(!ok&&!err)return <p>Loading…</p>;
   const mv=(i:number,d:number)=>{const b=[...items],j=i+d;if(j<0||j>=b.length)return;[b[i],b[j]]=[b[j],b[i]];setItems(b)};
-  return <><div class="head"><h1>{isNew?'New checklist':'Edit checklist'}</h1><span class="sp"/>{!isNew&&<button class="ab" onClick={del}>Delete</button>}<a class="ab" href="#/admin/checklists">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
+  return <><div class="head"><h1>{isNew?'New checklist':'Edit checklist'}</h1><span class="sp"/>{!isNew&&<button class="ab dz" onClick={()=>setAsk(true)}>Delete</button>}<a class="ab" href="#/admin/checklists">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
     {err&&<div class="msg">{err}</div>}
+    {ask&&<Confirm title={`Delete "${name}"?`} body="This permanently removes the checklist and its items from the tablet. Past completion records are removed too. It cannot be undone." yes="Delete checklist" busy={busy} onYes={del} onNo={()=>setAsk(false)}/>}
     <div class="panel" style="max-width:760px"><div class="f"><label>Name</label><input value={name} onInput={e=>setName(e.currentTarget.value)}/></div>
       <div class="f"><label>Subtitle (optional)</label><input value={sub} onInput={e=>setSub(e.currentTarget.value)}/></div>
       <h2 class="sec">Items</h2><div class="rows">{items.map((t,k)=><div class="row" style="grid-template-columns:28px 28px 1fr 36px"><span class="grip" style="cursor:pointer" onClick={()=>mv(k,-1)}>↑</span><span class="grip" style="cursor:pointer" onClick={()=>mv(k,1)}>↓</span>
