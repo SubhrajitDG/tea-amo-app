@@ -42,7 +42,7 @@ function Login({onDone}:{onDone:()=>void}){
 }
 
 function Shell({route,badge,email,children}:{route:string;badge:number;email:string;children:any}){
-  const nav:[string,string,string][]=[['recipes','list','Recipes'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts']];
+  const nav:[string,string,string][]=[['recipes','list','Recipes'],['import','upload','AI import'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts']];
   return <div class="shell"><aside class="side"><div class="brand"><img src="logo-mark.png" alt="Tea Amo"/><b>Admin</b></div>
     {nav.map(([k,ic,l])=><a href={`#/admin/${k}`} class={route===k?'on':''}><Icon n={ic}/>{l}{k==='alerts'&&badge>0&&<b style="margin-left:auto;background:#fdee00;color:#161616;border-radius:999px;padding:1px 9px;font-size:13px">{badge}</b>}</a>)}
     <a href="#/"><Icon n="left"/>Tablet view</a>
@@ -75,10 +75,17 @@ function RecipeEdit({id}:{id:string}){
   const [cats,setCats]=useState<any[]>([]);
   const [r,setR]=useState({name:'',category_id:'',serving_text:'',notes:'',variants:'',status:'draft',out_today:false,slug:''});
   const [ings,setIngs]=useState<Ing[]>([]),[steps,setSteps]=useState<Stp[]>([]);
-  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState(''),[photo,setPhoto]=useState<string|null>(null),[trash,setTrash]=useState<string[]>([]),[upBusy,setUpBusy]=useState(false);
+  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState(''),[photo,setPhoto]=useState<string|null>(null),[trash,setTrash]=useState<string[]>([]),[upBusy,setUpBusy]=useState(false),[flags,setFlags]=useState<string[]|null>(null);
   useEffect(()=>{(async()=>{try{
     const c=must(await db.from('categories').select('id,name').order('sort'));setCats(c);
-    if(isNew){setR(x=>({...x,category_id:c[0]?.id||''}));return}
+    if(isNew){
+      const raw=sessionStorage.getItem('ai-draft');sessionStorage.removeItem('ai-draft');
+      if(raw){const d=JSON.parse(raw);const cat=c.find((x:any)=>x.name.toLowerCase()===String(d.category||'').toLowerCase());
+        setR(x=>({...x,name:d.name||'',category_id:cat?.id||c[0]?.id||'',serving_text:d.serving_text||'',notes:d.notes||'',variants:(d.variants||[]).join(', '),status:'draft'}));
+        setIngs((d.ingredients||[]).map((i:any)=>({name:i.name||'',qty:i.qty==null?'':String(i.qty),unit:i.unit||'',scales:i.scales!==false,variant:i.variant||'',note:i.note||''})));
+        setSteps((d.steps||[]).map((t:any)=>({text:t.text||'',variant:t.variant||'',timer:t.timer_seconds==null?'':String(t.timer_seconds)})));
+        setFlags([...(d.flags||[]),...(cat?[]:['Category not recognised: pick one.'])]);return}
+      setR(x=>({...x,category_id:c[0]?.id||''}));return}
     const d:any=must(await db.from('recipes').select('*,recipe_ingredients!recipe_ingredients_recipe_id_fkey(*),recipe_steps(*)').eq('id',id).single());
     setPhoto(d.photo_url);setR({name:d.name,category_id:d.category_id,serving_text:d.serving_text||'',notes:d.notes||'',variants:(d.variants||[]).join(', '),status:d.status,out_today:d.out_today,slug:d.slug});
     setIngs([...d.recipe_ingredients].sort((a:any,b:any)=>a.sort-b.sort).map((i:any)=>({name:i.name,qty:i.qty==null?'':String(+i.qty),unit:i.unit||'',scales:i.scales,variant:i.variant||'',note:i.note||''})));
@@ -121,6 +128,8 @@ function RecipeEdit({id}:{id:string}){
   return <><div class="head"><h1>{isNew?'New recipe':'Edit recipe'}</h1><span class="sp"/>
     {!isNew&&<button class="ab dz" onClick={()=>setAsk(true)}>Delete</button>}<a class="ab" href="#/admin/recipes">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
     {err&&<div class="msg">{err}</div>}
+    {flags&&<div class="panel" style="margin-bottom:16px;border:3px solid #fdee00;background:#fffbd0"><b>AI draft: check every quantity against the original before publishing.</b>
+      {flags.length>0?<ul style="margin:8px 0 0 18px">{flags.map(f=><li>{f}</li>)}</ul>:<p style="margin-top:6px">The AI flagged nothing, but still check.</p>}</div>}
     {ask&&<Confirm title={`Delete "${r.name}"?`} body="This permanently removes the recipe, its ingredients and steps from the tablet. It cannot be undone. If you only want it hidden, set it to Draft instead." yes="Delete recipe" busy={busy} onYes={del} onNo={()=>setAsk(false)}/>}
     <div class="form"><div class="panel">
       <div class="f"><label>Name</label><input value={r.name} onInput={e=>setR({...r,name:e.currentTarget.value})}/></div>
@@ -185,6 +194,31 @@ function Alerts({onChange}:{onChange:()=>void}){
       <td>{a.by_name||'Not given'}</td><td>{ago(a.created_at)}</td>
       <td style="white-space:nowrap">{a.status!=='resolved'?<><button class="ab" style="height:38px" onClick={()=>set(a.id,'resolved')}>Resolve</button>{a.kind==='out'&&<button class="ab" style="height:38px;margin-left:6px" onClick={()=>find(a)}>Mark recipes out</button>}</>:<button class="ab" style="height:38px" onClick={()=>set(a.id,'new')}>Reopen</button>}</td></tr>)}</table>
     {rows&&!list.length&&<p style="padding:16px;color:#666">Nothing here.</p>}</div></>;
+}
+
+/* ---------- AI import ---------- */
+const b64=(f:File)=>new Promise<string>((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+function Import(){
+  const [text,setText]=useState(''),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState('');
+  const run=async()=>{setErr('');setBusy(true);
+    try{
+      const cats=(must(await db.from('categories').select('name').order('sort')) as any[]).map(c=>c.name);
+      const body:any={categories:cats};let t=text;
+      if(file){if(file.type==='text/plain'||/\.txt$/i.test(file.name))t=(t?t+'\n\n':'')+await file.text();
+        else body.file={mime:file.type||(/\.pdf$/i.test(file.name)?'application/pdf':''),base64:await b64(file)}}
+      if(t.trim())body.text=t;
+      if(!body.text&&!body.file){setErr('Paste some text or choose a file first.');setBusy(false);return}
+      const {data,error}=await db.functions.invoke('parse-recipe',{body});
+      if(error){let m=error.message;try{m=(await (error as any).context.json()).error||m}catch{}throw new Error(m)}
+      sessionStorage.setItem('ai-draft',JSON.stringify(data.recipe));go('/recipe/new');
+    }catch(e){setErr(fail(e))}setBusy(false)};
+  return <><div class="head"><h1>AI import</h1></div>{err&&<div class="msg">{err}</div>}
+    <div class="panel" style="max-width:760px"><p style="line-height:1.55;margin-bottom:16px">Give it <b>one recipe</b> as pasted text, a text file, a PDF or a photo. You get a <b>draft</b> to check and edit. Nothing is published until you save it as Published.</p>
+      <div class="f"><label>Paste recipe text</label><textarea rows={9} value={text} onInput={e=>setText(e.currentTarget.value)} placeholder="Paste the SOP text here"/></div>
+      <div class="f"><label>Or choose a file (PDF, TXT, JPG, PNG, WebP; up to about 4 MB)</label>
+        <input type="file" accept=".pdf,.txt,application/pdf,text/plain,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.currentTarget.files?.[0]||null)} style="height:auto;padding:10px"/></div>
+      <button class="ab p" disabled={busy} onClick={run}>{busy?'Reading the recipe… (up to a minute)':'Create draft recipe'}</button>
+      <p style="font-size:13px;color:#666;margin-top:14px">The text or file is sent to Google Gemini to read it. Amounts are copied, never guessed. Anything unclear is flagged for you.</p></div></>;
 }
 
 /* ---------- categories ---------- */
@@ -264,6 +298,7 @@ function Admin(){
   return <Shell route={section==='recipe'?'recipes':section==='checklist'?'checklists':section} badge={badge} email={email}>
     {section==='recipes'&&<RecipeList/>}
     {section==='recipe'&&<RecipeEdit key={id} id={id}/>}
+    {section==='import'&&<Import/>}
     {section==='categories'&&<Categories/>}
     {section==='alerts'&&<Alerts onChange={refresh}/>}
     {section==='checklists'&&<Checklists/>}
