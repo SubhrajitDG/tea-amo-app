@@ -1,0 +1,2 @@
+-- secret-key role (server-side loader/admin scripts only)
+grant all on all tables in schema public to service_role;

@@ -7,3 +7,8 @@ shots/
 mockups/
 docs/
 .claude/
+.env*
+!.env.example
+scripts/load-seed.mjs
+supabase/.temp/
+supabase/.branches/

@@ -2,13 +2,12 @@ import {render} from 'preact';
 import {useState,useEffect} from 'preact/hooks';
 import './fonts.css';
 import './styles.css';
-import data from './data.json';
+import {loadCats} from './data';
 import icons from './icons.json';
 import type {Cat,Recipe} from './types';
 import {qty,visible,parts,useFavKey} from './lib';
 
-const CATS=data as Cat[];
-const ALL=CATS.flatMap(c=>c.recipes);
+let CATS:Cat[]=[],ALL:Recipe[]=[];
 const CAT_ICON:Record<string,string>={Coffee:'choc','Cold coffee':'coffee',Milkshakes:'shake',Mocktails:'mocktail','Boba drinks':'boba',Pasta:'pasta'};
 const Icon=({n}:{n:string})=><svg class="i" viewBox="0 0 64 64" aria-hidden="true" dangerouslySetInnerHTML={{__html:(icons as Record<string,string>)[n]}}/>;
 
@@ -103,5 +102,6 @@ function App(){
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }
-render(<App/>,document.getElementById('app')!);
+loadCats().then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<App/>,document.getElementById('app')!)})
+  .catch(()=>{document.getElementById('app')!.textContent='Cannot load recipes. Connect to wifi and reopen once.'});
 if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
