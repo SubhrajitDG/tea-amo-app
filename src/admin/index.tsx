@@ -9,6 +9,8 @@ const slug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$
 const go=(h:string)=>{location.hash='#/admin'+h};
 const ago=(d:string)=>new Date(d).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const fail=(e:any)=>e?.message||String(e);
+/** make a whole table row open its page (links inside still work) */
+const row=(h:string)=>({style:'cursor:pointer',onClick:(e:any)=>{if(!e.target.closest('a,button'))go(h)}});
 const must=(r:{data:any;error:any}):any=>{if(r.error)throw r.error;return r.data};
 
 function useRoute(){
@@ -41,15 +43,18 @@ function Shell({route,badge,email,children}:{route:string;badge:number;email:str
 
 /* ---------- recipes ---------- */
 function RecipeList(){
-  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[tab,setTab]=useState('all'),[q,setQ]=useState('');
+  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[tab,setTab]=useState('all'),[q,setQ]=useState(''),[cat,setCat]=useState('');
   useEffect(()=>{db.from('recipes').select('id,name,status,out_today,updated_at,categories(name)').order('name').then(r=>r.error?setErr(fail(r.error)):setRows(r.data))},[]);
-  const list=(rows||[]).filter(r=>(tab==='all'||r.status===tab)&&r.name.toLowerCase().includes(q.toLowerCase()));
+  const cats=[...new Set((rows||[]).map(r=>r.categories?.name).filter(Boolean))] as string[];
+  const count=(c:string)=>(rows||[]).filter(r=>!c||r.categories?.name===c).length;
+  const list=(rows||[]).filter(r=>(tab==='all'||r.status===tab)&&(!cat||r.categories?.name===cat)&&r.name.toLowerCase().includes(q.toLowerCase()));
   return <><div class="head"><h1>Recipes</h1><span class="sp"/><a class="ab y" href="#/admin/recipe/new">New recipe</a></div>
     {err&&<div class="msg">{err}</div>}
-    <div class="panel"><div style="display:flex;gap:14px;margin-bottom:14px"><div class="tabs">{[['all','All'],['published','Published'],['draft','Drafts']].map(([k,l])=><button aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>
+    <div class="panel"><div class="tabs" style="margin-bottom:14px;flex-wrap:wrap;border-radius:22px">{['',...cats].map(c=><button aria-pressed={cat===c} onClick={()=>setCat(c)}>{c||'All categories'} <small>{count(c)}</small></button>)}</div>
+      <div style="display:flex;gap:14px;margin-bottom:14px"><div class="tabs">{[['all','All'],['published','Published'],['draft','Drafts']].map(([k,l])=><button aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>
       <input style="flex:1;height:42px;border-radius:999px;border:2px solid #d9d9d9;padding:0 18px;font:600 15px var(--body)" placeholder="Search recipes" value={q} onInput={e=>setQ(e.currentTarget.value)}/></div>
       <table><tr><th>Recipe</th><th>Category</th><th>Status</th><th>Updated</th></tr>
-      {list.map(r=><tr><td><a href={`#/admin/recipe/${r.id}`}>{r.name}</a>{r.out_today&&<span class="pill draft" style="margin-left:8px">Out today</span>}</td><td>{r.categories?.name}</td>
+      {list.map(r=><tr {...row('/recipe/'+r.id)}><td><a href={`#/admin/recipe/${r.id}`}>{r.name}</a>{r.out_today&&<span class="pill draft" style="margin-left:8px">Out today</span>}</td><td>{r.categories?.name}</td>
         <td><span class={'pill '+(r.status==='published'?'pub':'draft')}>{r.status==='published'?'Published':'Draft'}</span></td><td>{ago(r.updated_at)}</td></tr>)}</table>
       {rows&&!list.length&&<p style="padding:16px;color:#666">No recipes match.</p>}</div></>;
 }
@@ -165,7 +170,7 @@ function Checklists(){
   const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState('');
   useEffect(()=>{db.from('checklists').select('id,name,subtitle,checklist_items(id)').order('sort').then(r=>r.error?setErr(fail(r.error)):setRows(r.data))},[]);
   return <><div class="head"><h1>Checklists</h1><span class="sp"/><a class="ab y" href="#/admin/checklist/new">New checklist</a></div>{err&&<div class="msg">{err}</div>}
-    <div class="panel"><table><tr><th>Name</th><th>Subtitle</th><th>Items</th></tr>{(rows||[]).map(c=><tr><td><a href={`#/admin/checklist/${c.id}`}>{c.name}</a></td><td>{c.subtitle}</td><td>{c.checklist_items.length}</td></tr>)}</table></div></>;
+    <div class="panel"><table><tr><th>Name</th><th>Subtitle</th><th>Items</th></tr>{(rows||[]).map(c=><tr {...row('/checklist/'+c.id)}><td><a href={`#/admin/checklist/${c.id}`}>{c.name}</a></td><td>{c.subtitle}</td><td>{c.checklist_items.length}</td></tr>)}</table></div></>;
 }
 function ChecklistEdit({id}:{id:string}){
   const isNew=id==='new';
