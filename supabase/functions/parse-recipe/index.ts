@@ -32,15 +32,36 @@ Rules:
 - If the input holds several recipes, extract only the first and add a flag saying so.
 Output only JSON that matches the schema.`;
 
-async function pickModel():Promise<string>{
-  const env=Deno.env.get('GEMINI_MODEL');if(env)return env;
+/** best stable flash models first, then flash-lite; GEMINI_MODEL (if set) goes first */
+async function pickModels():Promise<string[]>{
   const r=await fetch(`${API}/models?pageSize=200`,{headers:{'x-goog-api-key':KEY}});
   if(!r.ok)throw new Error('Could not list Gemini models ('+r.status+'). Check GEMINI_API_KEY.');
   const ms=(await r.json()).models as any[];
-  const ok=ms.filter(m=>/^models\/gemini-[\d.]+-flash$/.test(m.name)&&m.supportedGenerationMethods?.includes('generateContent'))
-    .map(m=>m.name.replace('models/','')).sort((a,b)=>parseFloat(b.split('-')[1])-parseFloat(a.split('-')[1]));
-  if(!ok.length)throw new Error('No Gemini flash model available for this key. Set GEMINI_MODEL.');
-  return ok[0];
+  const ok=ms.filter(m=>/^models\/gemini-[\d.]+-flash(-lite)?$/.test(m.name)&&m.supportedGenerationMethods?.includes('generateContent'))
+    .map(m=>m.name.replace('models/','') as string)
+    .sort((a,b)=>parseFloat(b.split('-')[1])-parseFloat(a.split('-')[1])||Number(a.endsWith('-lite'))-Number(b.endsWith('-lite')));
+  const env=Deno.env.get('GEMINI_MODEL');
+  const list=[...(env?[env]:[]),...ok.filter(m=>m!==env)];
+  if(!list.length)throw new Error('No Gemini flash model available for this key. Set GEMINI_MODEL.');
+  return list.slice(0,3);
+}
+const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+const BUSY=[429,500,502,503,504];
+/** try each model up to twice; busy/overloaded errors move on to the next model */
+async function generate(body:string):Promise<{raw:string;model:string}>{
+  let last='';let busy=false;
+  for(const model of await pickModels()){
+    for(let attempt=0;attempt<2;attempt++){
+      const r=await fetch(`${API}/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':KEY,'Content-Type':'application/json'},body});
+      if(r.ok){const out=await r.json();
+        const raw=out.candidates?.[0]?.content?.parts?.map((p:any)=>p.text).join('')||'';
+        if(raw)return {raw,model};last='Gemini returned nothing. The file may be unreadable.';break}
+      const t=(await r.text()).slice(0,200);last=`Gemini error ${r.status} (${model}): ${t}`;
+      if(BUSY.includes(r.status)){busy=true;await sleep(1200*(attempt+1));continue}
+      break; // 400/403/404: this model will not work, try the next one
+    }
+  }
+  throw new Error(busy?"Google's AI is busy right now. Wait a minute and press Create draft again. ("+last.slice(0,120)+")":last);
 }
 
 Deno.serve(async req=>{
@@ -65,13 +86,7 @@ Deno.serve(async req=>{
     if(text)parts.push({text:'RECIPE TEXT:\n'+text});
     if(file)parts.push({inline_data:{mime_type:file.mime,data:file.base64}});
 
-    const model=await pickModel();
-    const r=await fetch(`${API}/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}})});
-    if(!r.ok){const t=await r.text();return json({error:`Gemini error ${r.status} (${model}): ${t.slice(0,300)}`},502)}
-    const out=await r.json();
-    const raw=out.candidates?.[0]?.content?.parts?.map((p:any)=>p.text).join('')||'';
-    if(!raw)return json({error:'Gemini returned nothing. The file may be unreadable.'},502);
+    const {raw,model}=await generate(JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}}));
     const res=sanitize(JSON.parse(raw),text);
     if(res.error)return json({error:res.error},422);
     return json({recipe:res.recipe,model});
