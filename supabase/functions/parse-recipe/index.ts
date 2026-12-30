@@ -26,6 +26,7 @@ Rules:
 - category: pick the best match from this list, or empty string if none fits: ${cats.join(', ')||'(none)'}.
 - serving_text: the serving standard line if present (glass size etc), else empty.
 - flags: list anything a human must double check (missing amounts, inconsistent units, unreadable parts, more than one recipe in the input).
+- The text may be dictated speech: spoken numbers ('two hundred ml', 'half a teaspoon', 'one and a half') mean 200 ml, 0.5 tsp, 1.5. Fix obvious speech-recognition slips in names, but add a flag for anything you had to guess. Dictation has no punctuation: split it into sensible steps.
 - If the input holds several recipes, extract only the first and add a flag saying so.
 Output only JSON that matches the schema.`;
 

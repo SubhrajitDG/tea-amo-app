@@ -198,8 +198,19 @@ function Alerts({onChange}:{onChange:()=>void}){
 
 /* ---------- AI import ---------- */
 const b64=(f:File)=>new Promise<string>((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+const SR:any=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
 function Import(){
   const [text,setText]=useState(''),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState('');
+  const [lang,setLang]=useState('en-IN'),[on,setOn]=useState(false),[interim,setInterim]=useState('');
+  const rec=useRef<any>(null),want=useRef(false);
+  const stop=()=>{want.current=false;rec.current?.stop();setOn(false);setInterim('')};
+  useEffect(()=>()=>{want.current=false;rec.current?.stop()},[]);
+  const start=()=>{setErr('');const r=new SR();rec.current=r;r.lang=lang;r.continuous=true;r.interimResults=true;
+    r.onresult=(e:any)=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;e.results[i].isFinal?fin+=t:tmp+=t}
+      if(fin)setText(p=>(p&&!/\s$/.test(p)?p+' ':p)+fin.trim()+' ');setInterim(tmp)};
+    r.onerror=(e:any)=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want.current=false;setOn(false);setErr('Microphone is blocked. Allow the microphone for this site in the browser, then try again.')}};
+    r.onend=()=>{if(want.current)try{r.start()}catch{}else{setOn(false);setInterim('')}};
+    want.current=true;setOn(true);r.start()};
   const run=async()=>{setErr('');setBusy(true);
     try{
       const cats=(must(await db.from('categories').select('name').order('sort')) as any[]).map(c=>c.name);
@@ -214,11 +225,17 @@ function Import(){
     }catch(e){setErr(fail(e))}setBusy(false)};
   return <><div class="head"><h1>AI import</h1></div>{err&&<div class="msg">{err}</div>}
     <div class="panel" style="max-width:760px"><p style="line-height:1.55;margin-bottom:16px">Give it <b>one recipe</b> as pasted text, a text file, a PDF or a photo. You get a <b>draft</b> to check and edit. Nothing is published until you save it as Published.</p>
-      <div class="f"><label>Paste recipe text</label><textarea rows={9} value={text} onInput={e=>setText(e.currentTarget.value)} placeholder="Paste the SOP text here"/></div>
+      <div class="f"><label>Paste or dictate the recipe</label><textarea rows={9} value={text} onInput={e=>setText(e.currentTarget.value)} placeholder="Paste the SOP text here, or press Start dictating and read the recipe aloud"/>
+        {interim&&<small style="color:#888">{interim}…</small>}
+        {SR?<div class="pickp" style="align-items:center"><button class={'ab '+(on?'d':'')} onClick={on?stop:start}>{on?'■ Stop dictating':'🎤 Start dictating'}</button>
+          <select disabled={on} value={lang} onChange={e=>setLang(e.currentTarget.value)} style="height:44px;border-radius:999px;border:2px solid #d9d9d9;padding:0 14px;font:700 15px var(--body);background:#fff"><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">Hindi</option></select>
+          {on&&<span style="color:#b3261e;font-weight:700">● Listening…</span>}</div>
+          :<small style="color:#888">Dictation needs Chrome. Pasting and files still work.</small>}
+        <small style="color:#666">Say the name, serving size, each ingredient with its amount, then the steps. Say "two hundred ml milk". You can fix the text before creating the draft.</small></div>
       <div class="f"><label>Or choose a file (PDF, TXT, JPG, PNG, WebP; up to about 4 MB)</label>
         <input type="file" accept=".pdf,.txt,application/pdf,text/plain,image/jpeg,image/png,image/webp" onChange={e=>setFile(e.currentTarget.files?.[0]||null)} style="height:auto;padding:10px"/></div>
       <button class="ab p" disabled={busy} onClick={run}>{busy?'Reading the recipe… (up to a minute)':'Create draft recipe'}</button>
-      <p style="font-size:13px;color:#666;margin-top:14px">The text or file is sent to Google Gemini to read it. Amounts are copied, never guessed. Anything unclear is flagged for you.</p></div></>;
+      <p style="font-size:13px;color:#666;margin-top:14px">Dictation uses Chrome's speech service (audio goes to Google). The text or file is sent to Google Gemini to read it. Amounts are copied, never guessed. Anything unclear is flagged for you.</p></div></>;
 }
 
 /* ---------- categories ---------- */
