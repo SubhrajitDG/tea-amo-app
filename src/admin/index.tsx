@@ -44,8 +44,8 @@ function Login({onDone}:{onDone:()=>void}){
 function Shell({route,badge,email,children}:{route:string;badge:number;email:string;children:any}){
   const nav:[string,string,string][]=[['recipes','list','Recipes'],['import','upload','AI import'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts'],['pins','star','Tablet PINs']];
   return <div class="shell"><aside class="side"><div class="brand"><img src="logo-mark.png" alt="Tea Amo"/><b>Admin</b></div>
-    {nav.map(([k,ic,l])=><a href={`#/admin/${k}`} class={route===k?'on':''}><Icon n={ic}/>{l}{k==='alerts'&&badge>0&&<b style="margin-left:auto;background:#fdee00;color:#161616;border-radius:999px;padding:1px 9px;font-size:13px">{badge}</b>}</a>)}
-    <a href="#/"><Icon n="left"/>Tablet view</a>
+    {nav.map(([k,ic,l])=><a href={`#/admin/${k}`} class={route===k?'on':''}><Icon n={ic}/><span>{l}</span>{k==='alerts'&&badge>0&&<b style="margin-left:auto;background:#fdee00;color:#161616;border-radius:999px;padding:1px 9px;font-size:13px">{badge}</b>}</a>)}
+    <a href="#/"><Icon n="left"/><span>Tablet view</span></a>
     <div class="me">{email}<br/><a href="#" onClick={async e=>{e.preventDefault();await db.auth.signOut();location.reload()}} style="color:#fdee00">Sign out</a></div></aside>
     <main class="main">{children}</main></div>;
 }
@@ -220,7 +220,7 @@ function Import(){
       if(t.trim())body.text=t;
       if(!body.text&&!body.file){setErr('Paste some text or choose a file first.');setBusy(false);return}
       const {data,error}=await db.functions.invoke('parse-recipe',{body});
-      if(error){let m=error.message;try{m=(await (error as any).context.json()).error||m}catch{}throw new Error(m)}
+      if(error)throw new Error(await fnError(error))
       sessionStorage.setItem('ai-draft',JSON.stringify(data.recipe));go('/recipe/new');
     }catch(e){setErr(fail(e))}setBusy(false)};
   return <><div class="head"><h1>AI import</h1></div>{err&&<div class="msg">{err}</div>}
@@ -248,7 +248,7 @@ function Pins(){
   const toggle=async(p:any)=>{try{must(await db.from('outlet_pins').update({active:!p.active}).eq('id',p.id).select('id'));await load()}catch(e){setErr(fail(e))}};
   const remove=async(id:string)=>{setBusy(true);try{must(await db.from('outlet_pins').delete().eq('id',id).select('id'));setAsk('');await load()}catch(e){setErr(fail(e));setAsk('')}setBusy(false)};
   const lockAll=async()=>{setBusy(true);setErr('');setOk('');
-    try{const {data,error}=await db.functions.invoke('lock-tablets',{body:{}});if(error){let m=error.message;try{m=(await (error as any).context.json()).error||m}catch{}throw new Error(m)}
+    try{const {data,error}=await db.functions.invoke('lock-tablets',{body:{}});if(error)throw new Error(await fnError(error))
       setOk(`Locked ${data.locked} tablet login(s). Tablets show the PIN screen again within the hour.`)}catch(e){setErr(fail(e))}setAsk('');setBusy(false)};
   return <><div class="head"><h1>Tablet PINs</h1></div>{err&&<div class="msg">{err}</div>}{ok&&<div class="msg" style="background:#eefbea;color:#1d6b2f">{ok}</div>}
     {ask==='lock'&&<Confirm title="Lock all tablets?" body="Every tablet goes back to the PIN screen and needs the PIN again. Use this if a tablet is lost or a PIN was shared." yes="Lock all tablets" busy={busy} onYes={lockAll} onNo={()=>setAsk('')}/>}
@@ -285,6 +285,20 @@ function Categories(){
       <button class="ab dz" style="height:38px" onClick={()=>del(c)}>Delete</button></div>)}
       <div class="row" style="grid-template-columns:1fr auto;margin-top:16px"><input style="height:42px;border-radius:10px;border:2px solid #e0e0e0;padding:0 12px;font:600 15px var(--body)" placeholder="New category name" value={nw} onInput={e=>setNw(e.currentTarget.value)}/><button class="ab y" onClick={add}>Add category</button></div>
       <p style="font-size:13px;color:#666;margin-top:12px">Rename by editing the name and clicking away. The order here is the order on the tablet.</p></div></>;
+}
+
+/** the real message from a failed Edge Function call (it may be JSON, plain text, or a gateway timeout) */
+async function fnError(error:any):Promise<string>{
+  const c=error?.context;
+  if(c&&typeof c.text==='function'){
+    const t=await c.text().catch(()=>'');
+    try{const j=JSON.parse(t);if(j.error)return j.error;if(j.message)return j.message}catch{}
+    if(c.status===546||c.status===504||c.status===502||/timeout|timed out/i.test(t))return 'The AI took too long and was cut off. Try again, or use a shorter text or a smaller file.';
+    if(c.status===401)return 'Your login expired. Sign out and sign in again.';
+    if(t)return t.slice(0,200);
+    if(c.status)return `The server answered ${c.status}. Try again in a minute.`;
+  }
+  return error?.message||'Something went wrong.';
 }
 
 /* ---------- checklists ---------- */

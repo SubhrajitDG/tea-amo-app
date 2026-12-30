@@ -47,21 +47,28 @@ async function pickModels():Promise<string[]>{
 }
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 const BUSY=[429,500,502,503,504];
-/** try each model up to twice; busy/overloaded errors move on to the next model */
-async function generate(body:string):Promise<{raw:string;model:string}>{
-  let last='';let busy=false;
+const T_CALL=45_000,T_ALL=110_000; // one slow call must not eat the whole time budget (Supabase cuts functions off after ~150 s)
+/** try each model; busy/slow errors move on to the next model. Thinking is switched off: it only adds waiting time for extraction. */
+async function generate(payload:any):Promise<{raw:string;model:string}>{
+  const t0=Date.now();let last='';let busy=false;
   for(const model of await pickModels()){
     for(let attempt=0;attempt<2;attempt++){
-      const r=await fetch(`${API}/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':KEY,'Content-Type':'application/json'},body});
+      const left=T_ALL-(Date.now()-t0);if(left<8000){busy=true;break}
+      const think=attempt===0; // second try: plain request, in case this model rejects the thinking setting
+      const body=JSON.stringify({...payload,generationConfig:{...payload.generationConfig,...(think?{thinkingConfig:{thinkingBudget:0}}:{})}});
+      let r:Response;
+      try{r=await fetch(`${API}/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':KEY,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(Math.min(T_CALL,left))})}
+      catch{busy=true;last=`${model} took too long`;break}
       if(r.ok){const out=await r.json();
         const raw=out.candidates?.[0]?.content?.parts?.map((p:any)=>p.text).join('')||'';
         if(raw)return {raw,model};last='Gemini returned nothing. The file may be unreadable.';break}
       const t=(await r.text()).slice(0,200);last=`Gemini error ${r.status} (${model}): ${t}`;
-      if(BUSY.includes(r.status)){busy=true;await sleep(1200*(attempt+1));continue}
-      break; // 400/403/404: this model will not work, try the next one
+      if(r.status===400&&think)continue; // retry once without the thinking setting
+      if(BUSY.includes(r.status)){busy=true;await sleep(800);continue}
+      break;
     }
   }
-  throw new Error(busy?"Google's AI is busy right now. Wait a minute and press Create draft again. ("+last.slice(0,120)+")":last);
+  throw new Error(busy?"Google's AI is busy or slow right now. Wait a minute and press Create draft again. ("+last.slice(0,120)+")":last);
 }
 
 Deno.serve(async req=>{
@@ -86,7 +93,7 @@ Deno.serve(async req=>{
     if(text)parts.push({text:'RECIPE TEXT:\n'+text});
     if(file)parts.push({inline_data:{mime_type:file.mime,data:file.base64}});
 
-    const {raw,model}=await generate(JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}}));
+    const {raw,model}=await generate({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}});
     const res=sanitize(JSON.parse(raw),text);
     if(res.error)return json({error:res.error},422);
     return json({recipe:res.recipe,model});
