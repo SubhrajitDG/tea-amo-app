@@ -4,7 +4,7 @@ import './fonts.css';
 import './styles.css';
 import {loadCats} from './data';
 import {Icon,Top} from './ui';
-import {Checklists,ChecklistRun,Report} from './extra';
+import {Checklists,ChecklistRun,Report,Training} from './extra';
 import {Reminders} from './remind';
 import {PinGate} from './gate';
 import {hasSession} from './auth';
@@ -122,6 +122,7 @@ function App(){
   if(kind==='checklists')return <Checklists/>;
   if(kind==='c')return <ChecklistRun key={id} id={id}/>;
   if(kind==='report')return <Report/>;
+  if(kind==='training')return <Training/>;
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }

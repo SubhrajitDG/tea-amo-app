@@ -85,3 +85,6 @@ export function Report(){
     {state==='fail'&&<p class="legend" style="color:#b3261e;font-size:19px">Could not send. Check wifi and try again.</p>}
     <button class="btn k big" disabled={state==='busy'||!item.trim()} onClick={submit}>{state==='busy'?'Sending…':'Send to the owners'}</button></main></>;
 }
+
+export const Training=()=><><Top tab="t"/><main class="soon"><span class="soon-i"><Icon n="star"/></span>
+  <h1>Staff training and quiz</h1><p>Coming soon. Learn each recipe step by step, then take a short quiz to check you have it.</p></main></>;
