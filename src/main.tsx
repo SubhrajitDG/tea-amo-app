@@ -5,6 +5,7 @@ import './styles.css';
 import {loadCats} from './data';
 import {Icon,Top} from './ui';
 import {Checklists,ChecklistRun,Report} from './extra';
+import {Reminders} from './remind';
 import type {Cat,Recipe} from './types';
 import {qty,visible,parts,useFavKey} from './lib';
 
@@ -122,6 +123,7 @@ function App(){
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }
-loadCats(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);bump()}).then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<App/>,document.getElementById('app')!)})
+const Root=()=>{const [h]=[useHash()];return <>{!h.startsWith('/admin')&&<Reminders/>}<App/></>};
+loadCats(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);bump()}).then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<Root/>,document.getElementById('app')!)})
   .catch(()=>{document.getElementById('app')!.textContent='Cannot load recipes. Connect to wifi and reopen once.'});
 if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');

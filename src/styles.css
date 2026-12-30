@@ -195,3 +195,11 @@ button:disabled{opacity:.45}
 .ph{overflow:hidden}.ph>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ph.has>svg.i,.ph.has .tag{display:none}.ph .fav,.ph .bdg{z-index:1}
 .photo .ph{border-radius:24px 24px 0 0}
+
+.ck.due{box-shadow:inset 0 0 0 5px #d62828}.ck.missed .st{background:#fde8e6;color:#b3261e}
+.rm-back{position:fixed;inset:0;z-index:50;background:rgba(22,22,22,.6);display:grid;place-items:center;padding:20px}
+.rm{background:#fff;border-radius:28px;padding:36px;max-width:520px;width:100%;display:flex;flex-direction:column;gap:14px;align-items:stretch;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.4)}
+.rm-i{width:84px;height:84px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;margin:0 auto;font-size:44px;animation:ring 1s ease-in-out infinite}
+.rm h2{font:700 30px var(--display)}.rm p{font:500 20px/1.4 var(--body);color:#444}
+@keyframes ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+@media (prefers-reduced-motion:reduce){.rm-i{animation:none}}

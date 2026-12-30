@@ -1,5 +1,5 @@
 // stale-while-revalidate for same-origin GETs: works offline after first load
-const C='tea-amo-v2';
+const C='tea-amo-v3';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{
@@ -14,3 +14,8 @@ self.addEventListener('fetch',e=>{
     return hit||net;
   }));
 });
+
+self.addEventListener('notificationclick',e=>{e.notification.close();
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{
+    const c=cs[0];if(c){c.focus();return c.navigate?c.navigate('./#/checklists'):undefined}
+    return clients.openWindow('./#/checklists')}))});

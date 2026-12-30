@@ -1,6 +1,7 @@
 import {useState,useEffect,useRef} from 'preact/hooks';
 import {Icon,Top} from './ui';
 import {loadChecks,loadOutlet,post,shrink,upload,type Check} from './api';
+import {status,useNow,enableAlerts,canNotify} from './remind';
 
 const day=()=>new Date().toISOString().slice(0,10);
 const key=(id:string)=>`ck-${id}-${day()}`;
@@ -8,19 +9,23 @@ const ticks=(id:string):string[]=>JSON.parse(localStorage.getItem(key(id))||'[]'
 const lastKey=(id:string)=>'ck-last-'+id;
 function useChecks(){
   const [c,s]=useState<Check[]|null>(null);const [err,e]=useState(false);
-  useEffect(()=>{loadChecks().then(s,()=>e(true))},[]);
+  useEffect(()=>{loadChecks(s).then(s,()=>e(true))},[]);
   return {c,err};
 }
 const Msg=({t}:{t:string})=><p class="legend" style="padding:24px 28px;font-size:20px">{t}</p>;
 
 export function Checklists(){
-  const {c,err}=useChecks();
+  const {c,err}=useChecks();useNow();
   const cls=['y','','k','g'];
+  const [perm,setPerm]=useState(canNotify()?Notification.permission:'denied');
   return <><Top tab="c"/><main class="cks">
+    {perm==='default'&&<div class="news" style="grid-column:1/-1;margin:0"><span><b>Turn on alerts</b> so reminders also show as notifications with sound.</span>
+      <button onClick={async()=>{await enableAlerts();setPerm(Notification.permission)}}>Turn on</button></div>}
     {err&&!c&&<Msg t="Cannot load checklists. Connect to wifi once and reopen."/>}
     {c&&c.length===0&&<Msg t="No checklists yet. The owners add them in the admin."/>}
-    {c?.map((k,i)=>{const d=ticks(k.id).length,last=localStorage.getItem(lastKey(k.id));
-      return <a class={'ck '+cls[i%4]} href={`#/c/${k.id}`}><span class="st">{d?`${d} of ${k.items.length} done`:last?'Last done '+new Date(last).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):'Not started'}</span>
+    {c?.map((k,i)=>{const d=ticks(k.id).length,st=status(k);
+      const line=d&&st.kind!=='done'?`${d} of ${k.items.length} done${st.text?' · '+st.text:''}`:st.text||'Not started';
+      return <a class={'ck '+cls[i%4]+(st.kind==='due'?' due':'')+(st.kind==='missed'?' missed':'')} href={`#/c/${k.id}`}><span class="st">{line}</span>
         <span><h2>{k.name}</h2><p>{k.subtitle||`${k.items.length} items`}</p></span></a>})}
   </main></>;
 }
@@ -33,7 +38,7 @@ export function ChecklistRun({id}:{id:string}){
   const k=c?.find(x=>x.id===id);
   const flip=(i:string)=>{const n=done.includes(i)?done.filter(x=>x!==i):[...done,i];localStorage.setItem(key(id),JSON.stringify(n));setDone(n)};
   const submit=async()=>{setState('busy');
-    try{await post('checklist_runs',{checklist_id:id,by_name:name.trim()||null,done_item_ids:done});
+    try{await post('checklist_runs',{checklist_id:id,by_name:name.trim(),done_item_ids:done});
       localStorage.removeItem(key(id));localStorage.setItem(lastKey(id),new Date().toISOString());setDone([]);setState('sent')}
     catch{setState('fail')}};
   const back=<div class="crumb"><a class="btn" href="#/checklists"><Icon n="left"/>All checklists</a></div>;
@@ -44,10 +49,10 @@ export function ChecklistRun({id}:{id:string}){
     <div class="prog"><i style={{width:(k.items.length?n/k.items.length*100:0)+'%'}}/></div>
     <div class="items">{k.items.map(i=><button class="item" role="checkbox" aria-checked={done.includes(i.id)} onClick={()=>flip(i.id)}>
       <span class="box-ck"><Icon n="check"/></span><span class="tx">{i.text}</span></button>)}</div>
-    <div class="fld"><label>Your first name <small>(optional)</small></label>
+    <div class="fld"><label>Your first name <small>(required)</small></label>
       <input value={name} maxLength={40} onInput={e=>setName(e.currentTarget.value)} placeholder="So the owners know who finished it"/></div>
     {state==='fail'&&<p class="legend" style="color:#b3261e;font-size:19px">Could not save. Check wifi and try again.</p>}
-    <button class="btn k big" disabled={state==='busy'} onClick={submit}>{state==='busy'?'Saving…':`Mark ${k.name.toLowerCase()} complete`}</button></main></>;
+    <button class="btn k big" disabled={state==='busy'||!name.trim()} onClick={submit}>{state==='busy'?'Saving…':name.trim()?`Mark ${k.name.toLowerCase()} complete`:'Enter your name to finish'}</button></main></>;
 }
 
 const KINDS:[string,string,string][]=[['low','low','Running low'],['out','out','Completely out'],['broken','wrench','Broken or not working'],['other','note','Other']];

@@ -261,6 +261,8 @@ function Categories(){
 }
 
 /* ---------- checklists ---------- */
+const hm=(m:number)=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const mins=(t:string,end=false)=>{if(!t)return null;const [h,m]=t.split(':').map(Number);const v=h*60+m;return end&&v===0?1440:v};
 function Checklists(){
   const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState('');
   useEffect(()=>{db.from('checklists').select('id,name,subtitle,checklist_items(id)').order('sort').then(r=>r.error?setErr(fail(r.error)):setRows(r.data))},[]);
@@ -269,14 +271,20 @@ function Checklists(){
 }
 function ChecklistEdit({id}:{id:string}){
   const isNew=id==='new';
-  const [name,setName]=useState(''),[sub,setSub]=useState(''),[items,setItems]=useState<string[]>([]),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[ok,setOk]=useState(isNew);
+  const [name,setName]=useState(''),[sub,setSub]=useState(''),[ws,setWs]=useState(''),[we,setWe]=useState(''),[ev,setEv]=useState('15'),[items,setItems]=useState<string[]>([]),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[ok,setOk]=useState(isNew);
   useEffect(()=>{if(isNew)return;(async()=>{try{const d:any=must(await db.from('checklists').select('*,checklist_items(*)').eq('id',id).single());
-    setName(d.name);setSub(d.subtitle||'');setItems([...d.checklist_items].sort((a:any,b:any)=>a.sort-b.sort).map((i:any)=>i.text));setOk(true)}catch(e){setErr(fail(e))}})()},[id]);
-  const save=async()=>{if(!name.trim()){setErr('Name is required.');return}setBusy(true);setErr('');
+    setName(d.name);setSub(d.subtitle||'');setWs(d.window_start==null?'':hm(d.window_start));setWe(d.window_end==null?'':hm(d.window_end));setEv(String(d.remind_every||15));setItems([...d.checklist_items].sort((a:any,b:any)=>a.sort-b.sort).map((i:any)=>i.text));setOk(true)}catch(e){setErr(fail(e))}})()},[id]);
+  const save=async()=>{if(!name.trim()){setErr('Name is required.');return}
+    const a=mins(ws),b=mins(we,true),every=Math.round(+ev);
+    if((a==null)!==(b==null)){setErr('Set both the start and the end time, or leave both empty.');return}
+    if(a!=null&&b!=null&&b<=a){setErr('The end time must be after the start time. Use 12:00 AM for midnight.');return}
+    if(!(every>=1&&every<=120)){setErr('Remind every must be between 1 and 120 minutes.');return}
+    setBusy(true);setErr('');
+    const sched={window_start:a,window_end:b,remind_every:every};
     try{let cid=id;
       if(isNew){const outlet=must(await db.from('outlets').select('id').limit(1).single()).id;
-        cid=must(await db.from('checklists').insert({outlet_id:outlet,name:name.trim(),subtitle:sub.trim()||null,sort:99}).select('id').single()).id}
-      else must(await db.from('checklists').update({name:name.trim(),subtitle:sub.trim()||null}).eq('id',id).select('id'));
+        cid=must(await db.from('checklists').insert({outlet_id:outlet,name:name.trim(),subtitle:sub.trim()||null,sort:99,...sched}).select('id').single()).id}
+      else must(await db.from('checklists').update({name:name.trim(),subtitle:sub.trim()||null,...sched}).eq('id',id).select('id'));
       const old=must(await db.from('checklist_items').select('id').eq('checklist_id',cid)).map((x:any)=>x.id);
       const clean=items.map(t=>t.trim()).filter(Boolean);
       if(clean.length)must(await db.from('checklist_items').insert(clean.map((text,sort)=>({checklist_id:cid,sort,text}))).select('id'));
@@ -291,6 +299,11 @@ function ChecklistEdit({id}:{id:string}){
     {ask&&<Confirm title={`Delete "${name}"?`} body="This permanently removes the checklist and its items from the tablet. Past completion records are removed too. It cannot be undone." yes="Delete checklist" busy={busy} onYes={del} onNo={()=>setAsk(false)}/>}
     <div class="panel" style="max-width:760px"><div class="f"><label>Name</label><input value={name} onInput={e=>setName(e.currentTarget.value)}/></div>
       <div class="f"><label>Subtitle (optional)</label><input value={sub} onInput={e=>setSub(e.currentTarget.value)}/></div>
+      <h2 class="sec">Reminder schedule</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px"><div class="f"><label>Due from</label><input type="time" value={ws} onInput={e=>setWs(e.currentTarget.value)}/></div>
+        <div class="f"><label>Due until</label><input type="time" value={we} onInput={e=>setWe(e.currentTarget.value)}/></div>
+        <div class="f"><label>Remind every (min)</label><input type="number" min="1" max="120" value={ev} onInput={e=>setEv(e.currentTarget.value)}/></div></div>
+      <p style="font-size:13px;color:#666;margin:-6px 0 18px">While it is due and not completed, tablets pop up a reminder with a sound at each interval. Leave the times empty for no schedule. Use 12:00 AM as the end for midnight.</p>
       <h2 class="sec">Items</h2><div class="rows">{items.map((t,k)=><div class="row" style="grid-template-columns:28px 28px 1fr 36px"><span class="grip" style="cursor:pointer" onClick={()=>mv(k,-1)}>↑</span><span class="grip" style="cursor:pointer" onClick={()=>mv(k,1)}>↓</span>
         <input style="height:42px;border-radius:10px;border:2px solid #e0e0e0;padding:0 12px;font:600 15px var(--body)" value={t} onInput={e=>setItems(items.map((x,j)=>j===k?e.currentTarget.value:x))}/>
         <button class="x" aria-label="Remove" onClick={()=>setItems(items.filter((_,j)=>j!==k))}>×</button></div>)}</div>
