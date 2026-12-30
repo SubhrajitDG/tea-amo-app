@@ -53,7 +53,7 @@ function Library(){
         <button onClick={()=>{const sn=seen();news.forEach(r=>{sn[r.id]=r.upd!});localStorage.setItem(SEEN,JSON.stringify(sn));bump()}}>Got it</button></div>}
       <div class="sec" style="margin-top:22px"><h2>{title}</h2><span>{list.length} recipes</span></div>
       <div class={'photos dense'+(view==='list'?' list':'')}>
-        {list.map((r,j)=><a class={"pc"+(r.out?" out":"")} href={`#/r/${r.id}`}><div class={'ph'+(j%2?' g':'')}><Icon n={CAT_ICON[r.cat]}/>
+        {list.map((r,j)=><a class={"pc"+(r.out?" out":"")} href={`#/r/${r.id}`}><div class={'ph'+(j%2?' g':'')+(r.photo?' has':'')}><Icon n={CAT_ICON[r.cat]}/>{r.photo&&<img src={r.photo} alt="" loading="lazy" decoding="async"/>}
           {r.out?<span class="bdg o">Out today</span>:isNew.has(r.id)?<span class="bdg u">Updated</span>:null}<span class={'fav'+(fav.has(r.id)?' on':'')} role="button" aria-label="Favorite" onClick={e=>{e.preventDefault();e.stopPropagation();toggle(r.id)}}><Icon n="star"/></span></div>
           <div class="t"><h3>{r.name}</h3><span class="s">{r.out?'Out today':s?r.cat:r.variants?.join(', ')||'\u00a0'}</span></div></a>)}
         {list.length===0&&<p style="color:#666">{s?'No matches. Try another word.':'No favorites yet. Tap the star on a recipe.'}</p>}
@@ -74,7 +74,7 @@ function RecipeView({r}:{r:Recipe}){
       <button class={'btn'+(fav.has(r.id)?' y':'')} onClick={()=>toggle(r.id)} aria-label="Favorite"><Icon n="star"/></button>
       <a class="btn y" href={`#/s/${r.id}?k=${k}&v=${v??''}`} style="min-height:60px;font-size:22px">Step mode <Icon n="play"/></a></div>
     <div class="rgrid">
-      <section class="box photo"><div class="ph"><Icon n={CAT_ICON[r.cat]}/><span class="tag">photo soon</span></div>
+      <section class="box photo"><div class={'ph'+(r.photo?' has':'')}><Icon n={CAT_ICON[r.cat]}/>{r.photo?<img src={r.photo} alt={r.name} decoding="async"/>:<span class="tag">photo soon</span>}</div>
         <div class="in"><h1>{r.name}</h1><p>{r.serve}</p><div class="tags"><span>{r.cat}</span></div>
           <div class="seg" role="group" aria-label="Servings">
             {[1,2,5].map(n=><button aria-pressed={!custom&&k===n} onClick={()=>pick(n)}>×{n}</button>)}

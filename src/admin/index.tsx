@@ -2,6 +2,7 @@ import {render} from 'preact';
 import {useState,useEffect,useRef} from 'preact/hooks';
 import {createClient} from '@supabase/supabase-js';
 import {Icon} from '../ui';
+import {shrink} from '../api';
 import './admin.css';
 
 const db=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_KEY);
@@ -41,7 +42,7 @@ function Login({onDone}:{onDone:()=>void}){
 }
 
 function Shell({route,badge,email,children}:{route:string;badge:number;email:string;children:any}){
-  const nav:[string,string,string][]=[['recipes','list','Recipes'],['checklists','tasks','Checklists'],['alerts','alert','Alerts']];
+  const nav:[string,string,string][]=[['recipes','list','Recipes'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts']];
   return <div class="shell"><aside class="side"><div class="brand"><img src="logo-mark.png" alt="Tea Amo"/><b>Admin</b></div>
     {nav.map(([k,ic,l])=><a href={`#/admin/${k}`} class={route===k?'on':''}><Icon n={ic}/>{l}{k==='alerts'&&badge>0&&<b style="margin-left:auto;background:#fdee00;color:#161616;border-radius:999px;padding:1px 9px;font-size:13px">{badge}</b>}</a>)}
     <a href="#/"><Icon n="left"/>Tablet view</a>
@@ -74,12 +75,12 @@ function RecipeEdit({id}:{id:string}){
   const [cats,setCats]=useState<any[]>([]);
   const [r,setR]=useState({name:'',category_id:'',serving_text:'',notes:'',variants:'',status:'draft',out_today:false,slug:''});
   const [ings,setIngs]=useState<Ing[]>([]),[steps,setSteps]=useState<Stp[]>([]);
-  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState('');
+  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState(''),[photo,setPhoto]=useState<string|null>(null),[trash,setTrash]=useState<string[]>([]),[upBusy,setUpBusy]=useState(false);
   useEffect(()=>{(async()=>{try{
     const c=must(await db.from('categories').select('id,name').order('sort'));setCats(c);
     if(isNew){setR(x=>({...x,category_id:c[0]?.id||''}));return}
     const d:any=must(await db.from('recipes').select('*,recipe_ingredients!recipe_ingredients_recipe_id_fkey(*),recipe_steps(*)').eq('id',id).single());
-    setR({name:d.name,category_id:d.category_id,serving_text:d.serving_text||'',notes:d.notes||'',variants:(d.variants||[]).join(', '),status:d.status,out_today:d.out_today,slug:d.slug});
+    setPhoto(d.photo_url);setR({name:d.name,category_id:d.category_id,serving_text:d.serving_text||'',notes:d.notes||'',variants:(d.variants||[]).join(', '),status:d.status,out_today:d.out_today,slug:d.slug});
     setIngs([...d.recipe_ingredients].sort((a:any,b:any)=>a.sort-b.sort).map((i:any)=>({name:i.name,qty:i.qty==null?'':String(+i.qty),unit:i.unit||'',scales:i.scales,variant:i.variant||'',note:i.note||''})));
     setSteps([...d.recipe_steps].sort((a:any,b:any)=>a.sort-b.sort).map((s:any)=>({text:s.text,variant:s.variant||'',timer:s.timer_seconds==null?'':String(s.timer_seconds)})));
     setOk(true)}catch(e){setErr(fail(e))}})()},[id]);
@@ -94,7 +95,7 @@ function RecipeEdit({id}:{id:string}){
     try{
       const outlet=must(await db.from('outlets').select('id').limit(1).single()).id;
       const body={outlet_id:outlet,category_id:r.category_id,name:r.name.trim(),serving_text:r.serving_text.trim()||null,notes:r.notes.trim()||null,
-        variants:vlist.length?vlist:null,status:r.status,out_today:r.out_today,changed_note:chg.trim()||(isNew?'New':'Updated')};
+        variants:vlist.length?vlist:null,status:r.status,out_today:r.out_today,photo_url:photo,changed_note:chg.trim()||(isNew?'New':'Updated')};
       let rid=id;
       if(isNew){const cat=cats.find(c=>c.id===r.category_id);rid=must(await db.from('recipes').insert({...body,slug:slug(cat.name+'-'+r.name)}).select('id').single()).id}
       else must(await db.from('recipes').update(body).eq('id',id).select('id'));
@@ -104,11 +105,18 @@ function RecipeEdit({id}:{id:string}){
       if(steps.length)must(await db.from('recipe_steps').insert(steps.map((s,k)=>({recipe_id:rid,sort:k,text:s.text.trim(),variant:s.variant||null,timer_seconds:s.timer.trim()===''?null:Math.round(+s.timer)}))).select('id'));
       if(oldI.length)must(await db.from('recipe_ingredients').delete().in('id',oldI).select('id'));
       if(oldS.length)must(await db.from('recipe_steps').delete().in('id',oldS).select('id'));
+      if(trash.length)await db.storage.from('recipe-photos').remove(trash);
       go('/recipes');
     }catch(e){setErr(fail(e))}setBusy(false)};
   const [ask,setAsk]=useState(false);
   const del=async()=>{setBusy(true);try{must(await db.from('recipes').delete().eq('id',id).select('id'));go('/recipes')}catch(e){setErr(fail(e));setAsk(false)}setBusy(false)};
   if(!ok&&!err)return <p>Loading…</p>;
+  const pathOf=(u:string)=>u.split('/recipe-photos/')[1];
+  const pick=async(f?:File)=>{if(!f)return;setUpBusy(true);setErr('');
+    try{const b=await shrink(f,1280,300);const path=crypto.randomUUID()+(b.type==='image/webp'?'.webp':'.jpg');
+      const up=await db.storage.from('recipe-photos').upload(path,b,{contentType:b.type});if(up.error)throw up.error;
+      if(photo)setTrash([...trash,pathOf(photo)]);setPhoto(db.storage.from('recipe-photos').getPublicUrl(path).data.publicUrl)}
+    catch(e){setErr('Photo upload failed: '+fail(e))}setUpBusy(false)};
   const vsel=(v:string,on:(v:string)=>void)=><select value={v} onChange={e=>on(e.currentTarget.value)} aria-label="Version"><option value="">All versions</option>{vlist.map(x=><option>{x}</option>)}</select>;
   return <><div class="head"><h1>{isNew?'New recipe':'Edit recipe'}</h1><span class="sp"/>
     {!isNew&&<button class="ab dz" onClick={()=>setAsk(true)}>Delete</button>}<a class="ab" href="#/admin/recipes">Cancel</a><button class="ab p" disabled={busy} onClick={save}>{busy?'Saving…':'Save changes'}</button></div>
@@ -138,6 +146,10 @@ function RecipeEdit({id}:{id:string}){
       <p style="font-size:13px;color:#666;margin:6px 0">Use "Insert amount…" so quantities in steps scale with the servings.</p>
       <button class="ab" style="margin:8px 0 8px" onClick={()=>setSteps([...steps,{text:'',variant:'',timer:''}])}>Add step</button>
     </div><div class="panel" style="align-self:start">
+      <div class="f"><label>Photo of the finished drink</label>{photo?<img class="pimg" src={photo} alt="Recipe photo"/>:<div class="pimg" style="display:grid;place-items:center;color:#888;font-weight:600">No photo yet</div>}
+        <div class="pickp"><label class="ab" style="cursor:pointer">{upBusy?'Uploading…':photo?'Replace photo':'Upload photo'}<input type="file" accept="image/*" hidden onChange={e=>{pick(e.currentTarget.files?.[0]);e.currentTarget.value=''}}/></label>
+        {photo&&<button class="ab" onClick={()=>{setTrash([...trash,pathOf(photo)]);setPhoto(null)}}>Remove</button>}</div>
+        <small style="color:#666">Auto-resized to WebP. Saved when you press Save changes.</small></div>
       <div class="f"><label>Category</label><select value={r.category_id} onChange={e=>setR({...r,category_id:e.currentTarget.value})}>{cats.map(c=><option value={c.id}>{c.name}</option>)}</select></div>
       <div class="f"><label>Status</label><select value={r.status} onChange={e=>setR({...r,status:e.currentTarget.value})}><option value="draft">Draft (hidden on tablet)</option><option value="published">Published</option></select></div>
       <label class="tg" style="cursor:pointer"><span><b>Out today</b><br/><small style="color:#666">Greys the card on the tablet</small></span><input type="checkbox" checked={r.out_today} onChange={e=>setR({...r,out_today:e.currentTarget.checked})} style="width:22px;height:22px;accent-color:#161616"/></label>
@@ -173,6 +185,28 @@ function Alerts({onChange}:{onChange:()=>void}){
       <td>{a.by_name||'Not given'}</td><td>{ago(a.created_at)}</td>
       <td style="white-space:nowrap">{a.status!=='resolved'?<><button class="ab" style="height:38px" onClick={()=>set(a.id,'resolved')}>Resolve</button>{a.kind==='out'&&<button class="ab" style="height:38px;margin-left:6px" onClick={()=>find(a)}>Mark recipes out</button>}</>:<button class="ab" style="height:38px" onClick={()=>set(a.id,'new')}>Reopen</button>}</td></tr>)}</table>
     {rows&&!list.length&&<p style="padding:16px;color:#666">Nothing here.</p>}</div></>;
+}
+
+/* ---------- categories ---------- */
+function Categories(){
+  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[nw,setNw]=useState('');
+  const load=async()=>{try{setRows(must(await db.from('categories').select('id,name,sort,recipes!recipes_category_id_fkey(id)').order('sort')))}catch(e){setErr(fail(e))}};
+  useEffect(()=>{load()},[]);
+  const act=async(f:()=>Promise<any>)=>{setErr('');try{await f();await load()}catch(e){setErr(fail(e))}};
+  const rename=(id:string,name:string)=>act(async()=>must(await db.from('categories').update({name:name.trim()}).eq('id',id).select('id')));
+  const move=(i:number,d:number)=>act(async()=>{const a=[...rows!],j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];
+    for(const [k,c] of a.entries())must(await db.from('categories').update({sort:k}).eq('id',c.id).select('id'))});
+  const add=()=>act(async()=>{if(!nw.trim())return;const outlet=must(await db.from('outlets').select('id').limit(1).single()).id;
+    must(await db.from('categories').insert({outlet_id:outlet,name:nw.trim(),slug:slug(nw),sort:rows!.length}).select('id'));setNw('')});
+  const del=(c:any)=>act(async()=>{if(c.recipes.length)throw new Error(`"${c.name}" still has ${c.recipes.length} recipes. Move or delete them first.`);must(await db.from('categories').delete().eq('id',c.id).select('id'))});
+  return <><div class="head"><h1>Categories</h1></div>{err&&<div class="msg">{err}</div>}
+    <div class="panel cats" style="max-width:760px">{(rows||[]).map((c,i)=><div class="row">
+      <span class="grip" style="cursor:pointer" onClick={()=>move(i,-1)}>↑</span><span class="grip" style="cursor:pointer" onClick={()=>move(i,1)}>↓</span>
+      <input style="height:42px;border-radius:10px;border:2px solid #e0e0e0;padding:0 12px;font:600 15px var(--body)" defaultValue={c.name} onBlur={e=>{if(e.currentTarget.value.trim()&&e.currentTarget.value!==c.name)rename(c.id,e.currentTarget.value)}}/>
+      <span style="color:#666;font-weight:600">{c.recipes.length} recipes</span>
+      <button class="ab dz" style="height:38px" onClick={()=>del(c)}>Delete</button></div>)}
+      <div class="row" style="grid-template-columns:1fr auto;margin-top:16px"><input style="height:42px;border-radius:10px;border:2px solid #e0e0e0;padding:0 12px;font:600 15px var(--body)" placeholder="New category name" value={nw} onInput={e=>setNw(e.currentTarget.value)}/><button class="ab y" onClick={add}>Add category</button></div>
+      <p style="font-size:13px;color:#666;margin-top:12px">Rename by editing the name and clicking away. The order here is the order on the tablet.</p></div></>;
 }
 
 /* ---------- checklists ---------- */
@@ -230,6 +264,7 @@ function Admin(){
   return <Shell route={section==='recipe'?'recipes':section==='checklist'?'checklists':section} badge={badge} email={email}>
     {section==='recipes'&&<RecipeList/>}
     {section==='recipe'&&<RecipeEdit key={id} id={id}/>}
+    {section==='categories'&&<Categories/>}
     {section==='alerts'&&<Alerts onChange={refresh}/>}
     {section==='checklists'&&<Checklists/>}
     {section==='checklist'&&<ChecklistEdit key={id} id={id}/>}
