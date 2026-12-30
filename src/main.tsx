@@ -11,9 +11,11 @@ let CATS:Cat[]=[],ALL:Recipe[]=[];
 const CAT_ICON:Record<string,string>={Coffee:'choc','Cold coffee':'coffee',Milkshakes:'shake',Mocktails:'mocktail','Boba drinks':'boba',Pasta:'pasta'};
 const Icon=({n}:{n:string})=><svg class="i" viewBox="0 0 64 64" aria-hidden="true" dangerouslySetInnerHTML={{__html:(icons as Record<string,string>)[n]}}/>;
 
+let navs=0;
+const back=(e:Event)=>{if(navs>0){e.preventDefault();history.back()}};
 function useHash(){
   const [h,s]=useState(location.hash);
-  useEffect(()=>{const f=()=>{s(location.hash);scrollTo(0,0)};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+  useEffect(()=>{const f=()=>{navs++;s(location.hash);scrollTo(0,0)};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
   return h.slice(1)||'/';
 }
 function useFav():[Set<string>,(id:string)=>void]{
@@ -25,7 +27,8 @@ const Top=()=><header class="top"><div class="badge"><img src="logo-mark.png" al
 
 function Library(){
   const [fav,toggle]=useFav();
-  const [cat,setCat]=useState<string>(CATS[0].name);
+  const [cat,setCat0]=useState<string>(()=>sessionStorage.getItem('cat')||CATS[0].name);
+  const setCat=(c:string)=>{sessionStorage.setItem('cat',c);setCat0(c)};
   const [q,setQ]=useState('');
   const [view,setView]=useState<'grid'|'list'>('grid');
   const s=q.trim().toLowerCase();
@@ -59,7 +62,7 @@ function RecipeView({r}:{r:Recipe}){
   const pick=(n:number)=>{setCustom(false);setK(n)};
   const cust=(n:number)=>setK(Math.min(99,Math.max(1,Math.floor(n)||1)));
   return <><Top/>
-    <div class="crumb"><a class="btn" href="#/"><Icon n="left"/>All recipes</a><span style="flex:1"/>
+    <div class="crumb"><a class="btn" href="#/" onClick={back}><Icon n="left"/>All recipes</a><span style="flex:1"/>
       <button class={'btn'+(fav.has(r.id)?' y':'')} onClick={()=>toggle(r.id)} aria-label="Favorite"><Icon n="star"/></button>
       <a class="btn y" href={`#/s/${r.id}?k=${k}&v=${v??''}`} style="min-height:60px;font-size:22px">Step mode <Icon n="play"/></a></div>
     <div class="rgrid">
@@ -85,12 +88,12 @@ function StepMode({r,qs}:{r:Recipe;qs:URLSearchParams}){
   const k=Math.max(1,parseInt(qs.get('k')||'1',10)||1),v=qs.get('v')||null;
   const ings=visible(r.ings,v),steps=visible(r.steps,v);
   const [i,setI]=useState(0);
-  return <div class="sm"><div class="top2"><a class="btn round" href={`#/r/${r.id}`} aria-label="Close step mode"><Icon n="x"/></a>
+  return <div class="sm"><div class="top2"><a class="btn round" href={`#/r/${r.id}`} onClick={back} aria-label="Close step mode"><Icon n="x"/></a>
       <b>{r.name}{k>1?` ×${k}`:''}{v?` (${v})`:''}</b><span class="c">Step {i+1} of {steps.length}</span></div>
     <div class="body"><p class="txt">{parts(steps[i].t,ings,k).map(p=>p.m?<mark>{p.t}</mark>:p.t)}</p></div>
     <div class="dots">{steps.map((_,j)=><i class={j<=i?'d':''}/>)}</div>
     <div class="navb"><button class="btn" style={{opacity:i?1:.35}} onClick={()=>setI(Math.max(0,i-1))}><Icon n="left"/>Back</button>
-      <button class="btn y" onClick={()=>i<steps.length-1?setI(i+1):(location.hash=`#/r/${r.id}`)}>{i<steps.length-1?<>Next <Icon n="right"/></>:'Done'}</button></div></div>;
+      <button class="btn y" onClick={()=>i<steps.length-1?setI(i+1):(navs>0?history.back():location.hash=`#/r/${r.id}`)}>{i<steps.length-1?<>Next <Icon n="right"/></>:'Done'}</button></div></div>;
 }
 
 function App(){
