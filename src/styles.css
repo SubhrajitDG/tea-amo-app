@@ -188,3 +188,6 @@ mark{background:linear-gradient(transparent 42%,var(--yellow) 42% 94%,transparen
 .news button{height:44px;padding:0 20px;border-radius:999px;background:var(--ink);color:var(--yellow);font:700 16px var(--body)}
 
 .q{width:auto;min-width:136px;padding:0 14px;text-align:center}.q.long{font:700 19px var(--body)}
+.thumb{width:140px;height:140px;object-fit:cover;border-radius:18px;border:2px solid var(--line)}
+.prow{display:flex;gap:12px;flex-wrap:wrap}
+button:disabled{opacity:.45}

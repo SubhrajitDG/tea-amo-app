@@ -3,13 +3,13 @@ import {useState,useEffect} from 'preact/hooks';
 import './fonts.css';
 import './styles.css';
 import {loadCats} from './data';
-import icons from './icons.json';
+import {Icon,Top} from './ui';
+import {Checklists,ChecklistRun,Report} from './extra';
 import type {Cat,Recipe} from './types';
 import {qty,visible,parts,useFavKey} from './lib';
 
 let CATS:Cat[]=[],ALL:Recipe[]=[];
 const CAT_ICON:Record<string,string>={Coffee:'choc','Cold coffee':'coffee',Milkshakes:'shake',Mocktails:'mocktail','Boba drinks':'boba',Pasta:'pasta'};
-const Icon=({n}:{n:string})=><svg class="i" viewBox="0 0 64 64" aria-hidden="true" dangerouslySetInnerHTML={{__html:(icons as Record<string,string>)[n]}}/>;
 
 let navs=0;
 const back=(e:Event)=>{if(navs>0){e.preventDefault();history.back()}};
@@ -23,7 +23,6 @@ function useFav():[Set<string>,(id:string)=>void]{
   return [f,id=>{const n=new Set(f);n.has(id)?n.delete(id):n.add(id);localStorage.setItem(useFavKey,JSON.stringify([...n]));s(n)}];
 }
 
-const Top=()=><header class="top"><div class="badge"><img src="logo-mark.png" alt="Tea Amo"/></div><nav class="nav"><a class="on" href="#/"><Icon n="list"/><span>Recipes</span></a></nav></header>;
 
 function Library(){
   const [fav,toggle]=useFav();
@@ -35,7 +34,7 @@ function Library(){
   const favs=ALL.filter(r=>fav.has(r.id));
   const list=s?ALL.filter(r=>(r.name+' '+r.cat).toLowerCase().includes(s)):cat==='★'?favs:(CATS.find(c=>c.name===cat)?.recipes??[]);
   const title=s?'Results':cat==='★'?'Favorites':cat;
-  return <><Top/><div class="lib">
+  return <><Top tab="r"/><div class="lib">
     <aside class="rail2" aria-label="Categories">
       {favs.length>0&&<button class={'rc'+(!s&&cat==='★'?' on':'')} onClick={()=>{setQ('');setCat('★')}}><Icon n="star"/><span>Favorites</span><b>{favs.length}</b></button>}
       {CATS.map(c=><button class={'rc'+(!s&&cat===c.name?' on':'')} onClick={()=>{setQ('');setCat(c.name)}}><Icon n={CAT_ICON[c.name]}/><span>{c.name}</span><b>{c.recipes.length}</b></button>)}
@@ -61,7 +60,7 @@ function RecipeView({r}:{r:Recipe}){
   const [fav,toggle]=useFav();
   const pick=(n:number)=>{setCustom(false);setK(n)};
   const cust=(n:number)=>setK(Math.min(99,Math.max(1,Math.floor(n)||1)));
-  return <><Top/>
+  return <><Top tab="r"/>
     <div class="crumb"><a class="btn" href="#/" onClick={back}><Icon n="left"/>All recipes</a><span style="flex:1"/>
       <button class={'btn'+(fav.has(r.id)?' y':'')} onClick={()=>toggle(r.id)} aria-label="Favorite"><Icon n="star"/></button>
       <a class="btn y" href={`#/s/${r.id}?k=${k}&v=${v??''}`} style="min-height:60px;font-size:22px">Step mode <Icon n="play"/></a></div>
@@ -102,6 +101,9 @@ function App(){
   const [,kind,id]=path.split('/');
   const r=ALL.find(x=>x.id===id);
   if(kind==='r'&&r)return <RecipeView key={r.id} r={r}/>;
+  if(kind==='checklists')return <Checklists/>;
+  if(kind==='c')return <ChecklistRun key={id} id={id}/>;
+  if(kind==='report')return <Report/>;
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }
