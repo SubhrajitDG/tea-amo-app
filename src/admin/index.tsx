@@ -108,10 +108,11 @@ function RecipeEdit({id}:{id:string}){
         <input value={i.qty} inputMode="decimal" placeholder="Qty" aria-label="Quantity" onInput={e=>upI(k,{qty:e.currentTarget.value})}/>
         <input value={i.unit} placeholder="Unit" aria-label="Unit" onInput={e=>upI(k,{unit:e.currentTarget.value})}/>
         <input value={i.name} placeholder="Ingredient" aria-label="Ingredient" onInput={e=>upI(k,{name:e.currentTarget.value})}/>
+        <input value={i.note} placeholder="Shown if no qty, e.g. 5–6 pcs" aria-label="Note" onInput={e=>upI(k,{note:e.currentTarget.value})}/>
         {vsel(i.variant,v=>upI(k,{variant:v}))}
         <label class="scl"><input type="checkbox" checked={i.scales} onChange={e=>upI(k,{scales:e.currentTarget.checked})}/>Scales</label>
         <button class="x" aria-label="Remove" onClick={()=>setIngs(ings.filter((_,j)=>j!==k))}>×</button></div>)}</div>
-      <p style="font-size:13px;color:#666;margin:6px 0">No quantity? Add a note such as "As required" in Notes below, or leave the quantity empty and type it as the unit.</p>
+      <p style="font-size:13px;color:#666;margin:6px 0">Qty is a single number that scales. For ranges or text ("5–6 pcs", "As required") leave Qty empty and use the note: it shows as is and does not scale.</p>
       <button class="ab" style="margin:8px 0 22px" onClick={()=>setIngs([...ings,{name:'',qty:'',unit:'',scales:true,variant:'',note:''}])}>Add ingredient</button>
       <h2 class="sec">Method</h2><div class="rows">{steps.map((s,k)=><div class="row stp">
         <span class="grip" style="cursor:pointer" title="Move up" onClick={()=>setSteps(mv(steps,k,-1))}>↑</span>
