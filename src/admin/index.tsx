@@ -61,7 +61,7 @@ function RecipeEdit({id}:{id:string}){
   const [cats,setCats]=useState<any[]>([]);
   const [r,setR]=useState({name:'',category_id:'',serving_text:'',notes:'',variants:'',status:'draft',out_today:false,slug:''});
   const [ings,setIngs]=useState<Ing[]>([]),[steps,setSteps]=useState<Stp[]>([]);
-  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true);
+  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState('');
   useEffect(()=>{(async()=>{try{
     const c=must(await db.from('categories').select('id,name').order('sort'));setCats(c);
     if(isNew){setR(x=>({...x,category_id:c[0]?.id||''}));return}
@@ -81,7 +81,7 @@ function RecipeEdit({id}:{id:string}){
     try{
       const outlet=must(await db.from('outlets').select('id').limit(1).single()).id;
       const body={outlet_id:outlet,category_id:r.category_id,name:r.name.trim(),serving_text:r.serving_text.trim()||null,notes:r.notes.trim()||null,
-        variants:vlist.length?vlist:null,status:r.status,out_today:r.out_today};
+        variants:vlist.length?vlist:null,status:r.status,out_today:r.out_today,changed_note:chg.trim()||(isNew?'New':'Updated')};
       let rid=id;
       if(isNew){const cat=cats.find(c=>c.id===r.category_id);rid=must(await db.from('recipes').insert({...body,slug:slug(cat.name+'-'+r.name)}).select('id').single()).id}
       else must(await db.from('recipes').update(body).eq('id',id).select('id'));
@@ -126,6 +126,7 @@ function RecipeEdit({id}:{id:string}){
       <div class="f"><label>Category</label><select value={r.category_id} onChange={e=>setR({...r,category_id:e.currentTarget.value})}>{cats.map(c=><option value={c.id}>{c.name}</option>)}</select></div>
       <div class="f"><label>Status</label><select value={r.status} onChange={e=>setR({...r,status:e.currentTarget.value})}><option value="draft">Draft (hidden on tablet)</option><option value="published">Published</option></select></div>
       <label class="tg" style="cursor:pointer"><span><b>Out today</b><br/><small style="color:#666">Greys the card on the tablet</small></span><input type="checkbox" checked={r.out_today} onChange={e=>setR({...r,out_today:e.currentTarget.checked})} style="width:22px;height:22px;accent-color:#161616"/></label>
+      <div class="f"><label>What changed? (optional)</label><input value={chg} onInput={e=>setChg(e.currentTarget.value)} placeholder="e.g. less ice, new syrup"/><small style="color:#666">Shown to staff on the tablet for 7 days.</small></div>
       <div class="f"><label>Notes (optional)</label><textarea rows={4} value={r.notes} onInput={e=>setR({...r,notes:e.currentTarget.value})}/></div>
     </div></div></>;
 }

@@ -9,6 +9,11 @@ import type {Cat,Recipe} from './types';
 import {qty,visible,parts,useFavKey} from './lib';
 
 let CATS:Cat[]=[],ALL:Recipe[]=[];
+let bump=()=>{};
+const SEEN='tea-amo-seen',WEEK=7*864e5;
+const seen=():Record<string,string>=>JSON.parse(localStorage.getItem(SEEN)||'{}');
+/** recipes the owners changed in the last 7 days that this tablet has not acknowledged */
+const fresh=()=>{const sn=seen();return ALL.filter(r=>r.chg&&r.upd&&Date.now()-new Date(r.upd).getTime()<WEEK&&sn[r.id]!==r.upd)};
 const CAT_ICON:Record<string,string>={Coffee:'choc','Cold coffee':'coffee',Milkshakes:'shake',Mocktails:'mocktail','Boba drinks':'boba',Pasta:'pasta'};
 
 let navs=0;
@@ -26,6 +31,8 @@ function useFav():[Set<string>,(id:string)=>void]{
 
 function Library(){
   const [fav,toggle]=useFav();
+  const [,tick]=useState(0);useEffect(()=>{bump=()=>tick(n=>n+1)},[]);
+  const news=fresh(),isNew=new Set(news.map(r=>r.id));
   const [cat,setCat0]=useState<string>(()=>sessionStorage.getItem('cat')||CATS[0].name);
   const setCat=(c:string)=>{sessionStorage.setItem('cat',c);setCat0(c)};
   const [q,setQ]=useState('');
@@ -42,10 +49,12 @@ function Library(){
     <section class="pane">
       <div class="bar2"><label class="search"><Icon n="search"/><input type="search" value={q} onInput={e=>setQ(e.currentTarget.value)} placeholder={`Search all ${ALL.length} recipes`} aria-label="Search recipes"/></label>
         <div class="vt" role="group" aria-label="View"><button aria-pressed={view==='grid'} onClick={()=>setView('grid')} aria-label="Grid view"><Icon n="grid"/></button><button aria-pressed={view==='list'} onClick={()=>setView('list')} aria-label="List view"><Icon n="list"/></button></div></div>
-      <div class="sec" style="margin-top:6px"><h2>{title}</h2><span>{list.length} recipes</span></div>
+      {news.length>0&&!s&&<div class="news"><span><b>Updated:</b> {news.slice(0,3).map(r=>r.name+(r.chg&&r.chg!=='Updated'?` (${r.chg})`:'')).join(', ')}{news.length>3?` +${news.length-3} more`:''}</span>
+        <button onClick={()=>{const sn=seen();news.forEach(r=>{sn[r.id]=r.upd!});localStorage.setItem(SEEN,JSON.stringify(sn));bump()}}>Got it</button></div>}
+      <div class="sec" style="margin-top:22px"><h2>{title}</h2><span>{list.length} recipes</span></div>
       <div class={'photos dense'+(view==='list'?' list':'')}>
         {list.map((r,j)=><a class={"pc"+(r.out?" out":"")} href={`#/r/${r.id}`}><div class={'ph'+(j%2?' g':'')}><Icon n={CAT_ICON[r.cat]}/>
-          <span class={'fav'+(fav.has(r.id)?' on':'')} role="button" aria-label="Favorite" onClick={e=>{e.preventDefault();e.stopPropagation();toggle(r.id)}}><Icon n="star"/></span></div>
+          {r.out?<span class="bdg o">Out today</span>:isNew.has(r.id)?<span class="bdg u">Updated</span>:null}<span class={'fav'+(fav.has(r.id)?' on':'')} role="button" aria-label="Favorite" onClick={e=>{e.preventDefault();e.stopPropagation();toggle(r.id)}}><Icon n="star"/></span></div>
           <div class="t"><h3>{r.name}</h3><span class="s">{r.out?'Out today':s?r.cat:r.variants?.join(', ')||'\u00a0'}</span></div></a>)}
         {list.length===0&&<p style="color:#666">{s?'No matches. Try another word.':'No favorites yet. Tap the star on a recipe.'}</p>}
       </div>
@@ -113,6 +122,6 @@ function App(){
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }
-loadCats().then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<App/>,document.getElementById('app')!)})
+loadCats(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);bump()}).then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<App/>,document.getElementById('app')!)})
   .catch(()=>{document.getElementById('app')!.textContent='Cannot load recipes. Connect to wifi and reopen once.'});
 if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
