@@ -6,6 +6,8 @@ import {loadCats} from './data';
 import {Icon,Top} from './ui';
 import {Checklists,ChecklistRun,Report} from './extra';
 import {Reminders} from './remind';
+import {PinGate} from './gate';
+import {hasSession} from './auth';
 import type {Cat,Recipe} from './types';
 import {qty,visible,parts,useFavKey} from './lib';
 
@@ -123,7 +125,11 @@ function App(){
   if(kind==='s'&&r)return <StepMode key={r.id+qs} r={r} qs={new URLSearchParams(qs)}/>;
   return <Library/>;
 }
-const Root=()=>{const [h]=[useHash()];return <>{!h.startsWith('/admin')&&<Reminders/>}<App/></>};
-loadCats(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);bump()}).then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);render(<Root/>,document.getElementById('app')!)})
+const Root=()=>{const admin=useHash().startsWith('/admin');
+  if(!admin&&!hasSession())return <PinGate/>;
+  return <>{!admin&&<Reminders/>}<App/></>};
+const mount=()=>render(<Root/>,document.getElementById('app')!);
+if(hasSession())loadCats(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);bump()}).then(c=>{CATS=c;ALL=c.flatMap(x=>x.recipes);mount()})
   .catch(()=>{document.getElementById('app')!.textContent='Cannot load recipes. Connect to wifi and reopen once.'});
+else mount();
 if(import.meta.env.PROD&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');

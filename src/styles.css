@@ -203,3 +203,15 @@ button:disabled{opacity:.45}
 .rm h2{font:700 30px var(--display)}.rm p{font:500 20px/1.4 var(--body);color:#444}
 @keyframes ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
 @media (prefers-reduced-motion:reduce){.rm-i{animation:none}}
+
+.gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center}
+.gate h1{font:700 34px var(--display)}.gate-s{color:#666;font-weight:600;min-height:24px}
+.dots{display:flex;gap:16px;margin:10px 0 2px}.dots i{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--ink);transition:background .1s}
+.dots i.on{background:var(--ink)}.dots.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.gate-e{color:#b3261e;font-weight:700;min-height:24px;max-width:340px}
+.pad{display:grid;grid-template-columns:repeat(3,92px);gap:14px;margin:6px 0}
+.pad button{height:92px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 2px var(--line);font:700 34px var(--display);color:var(--ink)}
+.pad button:active{background:var(--yellow)}.pad button:disabled{opacity:.5}
+.gate-a{margin-top:10px;font-weight:700;color:#666;text-decoration:underline;padding:12px}
+@media (prefers-reduced-motion:reduce){.dots.shake{animation:none}}

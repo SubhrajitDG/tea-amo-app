@@ -1,9 +1,10 @@
 import type {Cat} from './types';
+import {headers} from './auth';
 const URL_=import.meta.env.VITE_SUPABASE_URL,KEY=import.meta.env.VITE_SUPABASE_KEY,CACHE='tea-amo-data';
 const Q='categories?select=name,sort,recipes(slug,name,photo_url,out_today,updated_at,changed_note,serving_text,notes,variants,sort,recipe_ingredients!recipe_ingredients_recipe_id_fkey(name,qty,unit,scales,variant,note,sort),recipe_steps(text,variant,sort))&order=sort';
 const by=<T extends {sort:number}>(a:T[])=>[...a].sort((x,y)=>x.sort-y.sort);
 async function fetchCats():Promise<Cat[]>{
-  const r=await fetch(`${URL_}/rest/v1/${Q}`,{headers:{apikey:KEY}});
+  const r=await fetch(`${URL_}/rest/v1/${Q}`,{headers:await headers()});
   if(!r.ok)throw new Error('load failed '+r.status);
   const rows=await r.json();
   return rows.map((c:any)=>({name:c.name,recipes:by<any>(c.recipes).map(x=>({

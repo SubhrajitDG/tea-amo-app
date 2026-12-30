@@ -1,8 +1,8 @@
 const U=import.meta.env.VITE_SUPABASE_URL as string,K=import.meta.env.VITE_SUPABASE_KEY as string;
-const H={apikey:K,Authorization:'Bearer '+K};
+import {headers} from './auth';
 export type Item={id:string;text:string};
 export type Check={id:string;name:string;subtitle:string|null;start:number|null;end:number|null;every:number;items:Item[]};
-const get=async<T,>(q:string):Promise<T>=>{const r=await fetch(`${U}/rest/v1/${q}`,{headers:H});if(!r.ok)throw new Error(String(r.status));return r.json()};
+const get=async<T,>(q:string):Promise<T>=>{const r=await fetch(`${U}/rest/v1/${q}`,{headers:await headers()});if(!r.ok)throw new Error(String(r.status));return r.json()};
 const by=(a:any[])=>[...a].sort((x,y)=>x.sort-y.sort);
 /** cached copy first (works offline), refreshed in background */
 async function cached<T>(key:string,load:()=>Promise<T>,onFresh?:(v:T)=>void):Promise<T>{
@@ -14,11 +14,11 @@ export const loadChecks=(onFresh?:(c:Check[])=>void)=>cached<Check[]>('tea-amo-c
   by(await get<any[]>('checklists?select=id,name,subtitle,sort,window_start,window_end,remind_every,checklist_items(id,text,sort)&order=sort'))
     .map(c=>({id:c.id,name:c.name,subtitle:c.subtitle,start:c.window_start,end:c.window_end,every:c.remind_every||15,items:by(c.checklist_items)})),onFresh);
 export const lastRuns=async():Promise<{checklist_id:string;completed_at:string}[]>=>{
-  const r=await fetch(`${U}/rest/v1/rpc/last_checklist_runs`,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{}'});
+  const r=await fetch(`${U}/rest/v1/rpc/last_checklist_runs`,{method:'POST',headers:{...await headers(),'Content-Type':'application/json'},body:'{}'});
   if(!r.ok)throw new Error(String(r.status));return r.json()};
 export const loadOutlet=()=>cached<string>('tea-amo-outlet',async()=>(await get<{id:string}[]>('outlets?select=id&limit=1'))[0].id);
 export async function post(table:string,body:object){
-  const r=await fetch(`${U}/rest/v1/${table}`,{method:'POST',headers:{...H,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
+  const r=await fetch(`${U}/rest/v1/${table}`,{method:'POST',headers:{...await headers(),'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error(String(r.status));
 }
 /** WebP (JPEG fallback), longest side <=max px, highest quality that fits under maxKB */
@@ -35,7 +35,7 @@ export async function shrink(file:File,max=1280,maxKB=300):Promise<Blob>{
 }
 export async function upload(blob:Blob):Promise<string>{
   const path=crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.jpg');
-  const r=await fetch(`${U}/storage/v1/object/alert-photos/${path}`,{method:'POST',headers:{...H,'Content-Type':blob.type},body:blob});
+  const r=await fetch(`${U}/storage/v1/object/alert-photos/${path}`,{method:'POST',headers:{...await headers(),'Content-Type':blob.type},body:blob});
   if(!r.ok)throw new Error(String(r.status));
   return path;
 }

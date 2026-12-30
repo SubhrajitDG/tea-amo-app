@@ -42,7 +42,7 @@ function Login({onDone}:{onDone:()=>void}){
 }
 
 function Shell({route,badge,email,children}:{route:string;badge:number;email:string;children:any}){
-  const nav:[string,string,string][]=[['recipes','list','Recipes'],['import','upload','AI import'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts']];
+  const nav:[string,string,string][]=[['recipes','list','Recipes'],['import','upload','AI import'],['categories','tag','Categories'],['checklists','tasks','Checklists'],['alerts','alert','Alerts'],['pins','star','Tablet PINs']];
   return <div class="shell"><aside class="side"><div class="brand"><img src="logo-mark.png" alt="Tea Amo"/><b>Admin</b></div>
     {nav.map(([k,ic,l])=><a href={`#/admin/${k}`} class={route===k?'on':''}><Icon n={ic}/>{l}{k==='alerts'&&badge>0&&<b style="margin-left:auto;background:#fdee00;color:#161616;border-radius:999px;padding:1px 9px;font-size:13px">{badge}</b>}</a>)}
     <a href="#/"><Icon n="left"/>Tablet view</a>
@@ -238,6 +238,33 @@ function Import(){
       <p style="font-size:13px;color:#666;margin-top:14px">Dictation uses Chrome's speech service (audio goes to Google). The text or file is sent to Google Gemini to read it. Amounts are copied, never guessed. Anything unclear is flagged for you.</p></div></>;
 }
 
+/* ---------- tablet PINs ---------- */
+function Pins(){
+  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[ok,setOk]=useState(''),[label,setLabel]=useState(''),[pin,setPin]=useState(''),[busy,setBusy]=useState(false);
+  const [ask,setAsk]=useState<''|'lock'|{id:string;label:string}>('');
+  const load=async()=>{try{setRows(must(await db.from('outlet_pins').select('id,label,active,created_at').order('created_at')))}catch(e){setErr(fail(e))}};
+  useEffect(()=>{load()},[]);
+  const add=async()=>{setErr('');setOk('');setBusy(true);try{must(await db.rpc('set_pin',{p_label:label,p_pin:pin}));setLabel('');setPin('');setOk('PIN added.');await load()}catch(e){setErr(fail(e))}setBusy(false)};
+  const toggle=async(p:any)=>{try{must(await db.from('outlet_pins').update({active:!p.active}).eq('id',p.id).select('id'));await load()}catch(e){setErr(fail(e))}};
+  const remove=async(id:string)=>{setBusy(true);try{must(await db.from('outlet_pins').delete().eq('id',id).select('id'));setAsk('');await load()}catch(e){setErr(fail(e));setAsk('')}setBusy(false)};
+  const lockAll=async()=>{setBusy(true);setErr('');setOk('');
+    try{const {data,error}=await db.functions.invoke('lock-tablets',{body:{}});if(error){let m=error.message;try{m=(await (error as any).context.json()).error||m}catch{}throw new Error(m)}
+      setOk(`Locked ${data.locked} tablet login(s). Tablets show the PIN screen again within the hour.`)}catch(e){setErr(fail(e))}setAsk('');setBusy(false)};
+  return <><div class="head"><h1>Tablet PINs</h1></div>{err&&<div class="msg">{err}</div>}{ok&&<div class="msg" style="background:#eefbea;color:#1d6b2f">{ok}</div>}
+    {ask==='lock'&&<Confirm title="Lock all tablets?" body="Every tablet goes back to the PIN screen and needs the PIN again. Use this if a tablet is lost or a PIN was shared." yes="Lock all tablets" busy={busy} onYes={lockAll} onNo={()=>setAsk('')}/>}
+    {ask&&ask!=='lock'&&<Confirm title={`Delete the PIN "${ask.label}"?`} body="Nobody can sign in with this PIN any more. Tablets already signed in stay signed in until you press Lock all tablets." yes="Delete PIN" busy={busy} onYes={()=>remove(ask.id)} onNo={()=>setAsk('')}/>}
+    <div class="panel" style="max-width:760px"><p style="line-height:1.55;margin-bottom:14px">Staff enter a PIN on the tablet to see recipes. Anyone with the link but no PIN sees nothing. Wrong PINs are limited to 10 tries per 15 minutes.</p>
+      <table><tr><th>Name</th><th>Status</th><th>Added</th><th></th></tr>
+      {(rows||[]).map(p=><tr><td><b>{p.label}</b></td><td><span class={'pill '+(p.active?'pub':'draft')}>{p.active?'Active':'Off'}</span></td><td>{ago(p.created_at)}</td>
+        <td style="white-space:nowrap"><button class="ab" style="height:38px" onClick={()=>toggle(p)}>{p.active?'Turn off':'Turn on'}</button> <button class="ab dz" style="height:38px" onClick={()=>setAsk({id:p.id,label:p.label})}>Delete</button></td></tr>)}</table>
+      <h2 class="sec" style="margin-top:22px">Add a PIN</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end"><div class="f" style="margin:0"><label>Name (e.g. Main tablet)</label><input value={label} onInput={e=>setLabel(e.currentTarget.value)}/></div>
+        <div class="f" style="margin:0"><label>6-digit PIN</label><input value={pin} inputMode="numeric" maxLength={6} onInput={e=>setPin(e.currentTarget.value.replace(/\D/g,''))}/></div>
+        <button class="ab p" disabled={busy||pin.length!==6||!label.trim()} onClick={add}>Add PIN</button></div>
+      <p style="font-size:13px;color:#666;margin-top:10px">PINs are stored scrambled. Nobody, including you, can read one back later, so note it down.</p></div>
+    <div class="panel" style="max-width:760px;margin-top:18px"><b>Lock all tablets now</b><p style="margin:6px 0 12px;color:#444">Signs out every tablet. Staff enter the PIN again.</p><button class="ab dz" onClick={()=>setAsk('lock')}>Lock all tablets</button></div></>;
+}
+
 /* ---------- categories ---------- */
 function Categories(){
   const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[nw,setNw]=useState('');
@@ -264,10 +291,17 @@ function Categories(){
 const hm=(m:number)=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
 const mins=(t:string,end=false)=>{if(!t)return null;const [h,m]=t.split(':').map(Number);const v=h*60+m;return end&&v===0?1440:v};
 function Checklists(){
-  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState('');
-  useEffect(()=>{db.from('checklists').select('id,name,subtitle,checklist_items(id)').order('sort').then(r=>r.error?setErr(fail(r.error)):setRows(r.data))},[]);
+  const [rows,setRows]=useState<any[]|null>(null),[err,setErr]=useState(''),[runs,setRuns]=useState<any[]|null>(null);
+  useEffect(()=>{db.from('checklists').select('id,name,subtitle,checklist_items(id)').order('sort').then(r=>r.error?setErr(fail(r.error)):setRows(r.data));
+    db.from('checklist_runs').select('id,by_name,completed_at,done_item_ids,checklists(name,checklist_items(id))').order('completed_at',{ascending:false}).limit(100).then(r=>r.error?setErr(fail(r.error)):setRuns(r.data))},[]);
   return <><div class="head"><h1>Checklists</h1><span class="sp"/><a class="ab y" href="#/admin/checklist/new">New checklist</a></div>{err&&<div class="msg">{err}</div>}
-    <div class="panel"><table><tr><th>Name</th><th>Subtitle</th><th>Items</th></tr>{(rows||[]).map(c=><tr {...row('/checklist/'+c.id)}><td><a href={`#/admin/checklist/${c.id}`}>{c.name}</a></td><td>{c.subtitle}</td><td>{c.checklist_items.length}</td></tr>)}</table></div></>;
+    <div class="panel"><table><tr><th>Name</th><th>Subtitle</th><th>Items</th></tr>{(rows||[]).map(c=><tr {...row('/checklist/'+c.id)}><td><a href={`#/admin/checklist/${c.id}`}>{c.name}</a></td><td>{c.subtitle}</td><td>{c.checklist_items.length}</td></tr>)}</table></div>
+    <h2 class="sec" style="margin-top:26px">Recent completions</h2>
+    <div class="panel"><table><tr><th>Checklist</th><th>Completed by</th><th>When</th><th>Items done</th></tr>
+      {(runs||[]).map(r=>{const n=r.checklists?.checklist_items?.length||0,d=(r.done_item_ids||[]).length;
+        return <tr><td><b>{r.checklists?.name||'Deleted checklist'}</b></td><td>{r.by_name||'Not given'}</td><td>{ago(r.completed_at)}</td>
+        <td><span class={'pill '+(d>=n?'pub':'draft')}>{d} of {n}</span></td></tr>})}</table>
+      {runs&&!runs.length&&<p style="padding:16px;color:#666">No completions yet.</p>}</div></>;
 }
 function ChecklistEdit({id}:{id:string}){
   const isNew=id==='new';
@@ -329,6 +363,7 @@ function Admin(){
     {section==='recipes'&&<RecipeList/>}
     {section==='recipe'&&<RecipeEdit key={id} id={id}/>}
     {section==='import'&&<Import/>}
+    {section==='pins'&&<Pins/>}
     {section==='categories'&&<Categories/>}
     {section==='alerts'&&<Alerts onChange={refresh}/>}
     {section==='checklists'&&<Checklists/>}
