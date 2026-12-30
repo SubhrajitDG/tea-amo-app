@@ -75,7 +75,14 @@ function RecipeEdit({id}:{id:string}){
   const [cats,setCats]=useState<any[]>([]);
   const [r,setR]=useState({name:'',category_id:'',serving_text:'',notes:'',variants:'',status:'draft',out_today:false,slug:''});
   const [ings,setIngs]=useState<Ing[]>([]),[steps,setSteps]=useState<Stp[]>([]);
-  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState(''),[photo,setPhoto]=useState<string|null>(null),[trash,setTrash]=useState<string[]>([]),[upBusy,setUpBusy]=useState(false),[flags,setFlags]=useState<string[]|null>(null);
+  const [busy,setBusy]=useState(false),[err,setErr]=useState(''),[ok,setOk]=useState(!isNew?false:true),[chg,setChg]=useState(''),[photo,setPhoto]=useState<string|null>(null),[trash,setTrash]=useState<string[]>([]),[upBusy,setUpBusy]=useState(false),[flags,setFlags]=useState<string[]|null>(null),[addCat,setAddCat]=useState(false),[newCat,setNewCat]=useState(''),[catBusy,setCatBusy]=useState(false);
+  const createCat=async()=>{const n=newCat.trim();if(!n)return;setErr('');setCatBusy(true);
+    try{const dup=cats.find(c=>c.name.toLowerCase()===n.toLowerCase());
+      if(dup){setR(x=>({...x,category_id:dup.id}))}
+      else{const outlet=must(await db.from('outlets').select('id').limit(1).single()).id;
+        const c=must(await db.from('categories').insert({outlet_id:outlet,name:n,slug:slug(n),sort:cats.length}).select('id,name').single());
+        setCats(a=>[...a,c]);setR(x=>({...x,category_id:c.id}))}
+      setAddCat(false);setNewCat('')}catch(e){setErr(fail(e))}setCatBusy(false)};
   useEffect(()=>{(async()=>{try{
     const c=must(await db.from('categories').select('id,name').order('sort'));setCats(c);
     if(isNew){
@@ -159,7 +166,9 @@ function RecipeEdit({id}:{id:string}){
         <div class="pickp"><label class="ab" style="cursor:pointer">{upBusy?'Uploading…':photo?'Replace photo':'Upload photo'}<input type="file" accept="image/*" hidden onChange={e=>{pick(e.currentTarget.files?.[0]);e.currentTarget.value=''}}/></label>
         {photo&&<button class="ab" onClick={()=>{setTrash([...trash,pathOf(photo)]);setPhoto(null)}}>Remove</button>}</div>
         <small style="color:#666">Auto-resized to WebP. Saved when you press Save changes.</small></div>
-      <div class="f"><label>Category</label><select value={r.category_id} onChange={e=>setR({...r,category_id:e.currentTarget.value})}>{cats.map(c=><option value={c.id}>{c.name}</option>)}</select></div>
+      <div class="f"><label>Category</label><select value={addCat?'__new':r.category_id} onChange={e=>{const v=e.currentTarget.value;if(v==='__new')setAddCat(true);else{setAddCat(false);setR({...r,category_id:v})}}}>{cats.map(c=><option value={c.id}>{c.name}</option>)}<option value="__new">+ Add new category…</option></select>
+        {addCat&&<div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:8px"><input autoFocus placeholder="New category name" value={newCat} maxLength={40} onInput={e=>setNewCat(e.currentTarget.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();createCat()}}}/>
+          <button class="ab y" disabled={catBusy||!newCat.trim()} onClick={createCat}>Add</button><button class="ab" onClick={()=>{setAddCat(false);setNewCat('')}}>Cancel</button></div>}</div>
       <div class="f"><label>Status</label><select value={r.status} onChange={e=>setR({...r,status:e.currentTarget.value})}><option value="draft">Draft (hidden on tablet)</option><option value="published">Published</option></select></div>
       <label class="tg" style="cursor:pointer"><span><b>Out today</b><br/><small style="color:#666">Greys the card on the tablet</small></span><input type="checkbox" checked={r.out_today} onChange={e=>setR({...r,out_today:e.currentTarget.checked})} style="width:22px;height:22px;accent-color:#161616"/></label>
       <div class="f"><label>What changed? (optional)</label><input value={chg} onInput={e=>setChg(e.currentTarget.value)} placeholder="e.g. less ice, new syrup"/><small style="color:#666">Shown to staff on the tablet for 7 days.</small></div>
