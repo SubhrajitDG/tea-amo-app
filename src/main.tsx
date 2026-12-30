@@ -44,9 +44,9 @@ function Library(){
         <div class="vt" role="group" aria-label="View"><button aria-pressed={view==='grid'} onClick={()=>setView('grid')} aria-label="Grid view"><Icon n="grid"/></button><button aria-pressed={view==='list'} onClick={()=>setView('list')} aria-label="List view"><Icon n="list"/></button></div></div>
       <div class="sec" style="margin-top:6px"><h2>{title}</h2><span>{list.length} recipes</span></div>
       <div class={'photos dense'+(view==='list'?' list':'')}>
-        {list.map((r,j)=><a class="pc" href={`#/r/${r.id}`}><div class={'ph'+(j%2?' g':'')}><Icon n={CAT_ICON[r.cat]}/>
+        {list.map((r,j)=><a class={"pc"+(r.out?" out":"")} href={`#/r/${r.id}`}><div class={'ph'+(j%2?' g':'')}><Icon n={CAT_ICON[r.cat]}/>
           <span class={'fav'+(fav.has(r.id)?' on':'')} role="button" aria-label="Favorite" onClick={e=>{e.preventDefault();e.stopPropagation();toggle(r.id)}}><Icon n="star"/></span></div>
-          <div class="t"><h3>{r.name}</h3><span class="s">{s?r.cat:r.variants?.join(', ')||'\u00a0'}</span></div></a>)}
+          <div class="t"><h3>{r.name}</h3><span class="s">{r.out?'Out today':s?r.cat:r.variants?.join(', ')||'\u00a0'}</span></div></a>)}
         {list.length===0&&<p style="color:#666">{s?'No matches. Try another word.':'No favorites yet. Tap the star on a recipe.'}</p>}
       </div>
     </section></div></>;
@@ -95,12 +95,18 @@ function StepMode({r,qs}:{r:Recipe;qs:URLSearchParams}){
       <button class="btn y" onClick={()=>i<steps.length-1?setI(i+1):(navs>0?history.back():location.hash=`#/r/${r.id}`)}>{i<steps.length-1?<>Next <Icon n="right"/></>:'Done'}</button></div></div>;
 }
 
+function AdminHost(){
+  useEffect(()=>{let m:any;const el=document.getElementById('admin-root')!;import('./admin').then(x=>{m=x;x.mount(el)});return()=>{m?.unmount(el)}},[]);
+  return <div id="admin-root"/>;
+}
+
 function App(){
   const h=useHash();
   const [path,qs]=h.split('?');
   const [,kind,id]=path.split('/');
   const r=ALL.find(x=>x.id===id);
   if(kind==='r'&&r)return <RecipeView key={r.id} r={r}/>;
+  if(kind==='admin')return <AdminHost/>;
   if(kind==='checklists')return <Checklists/>;
   if(kind==='c')return <ChecklistRun key={id} id={id}/>;
   if(kind==='report')return <Report/>;
