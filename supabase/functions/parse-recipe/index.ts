@@ -41,7 +41,10 @@ async function pickModels():Promise<string[]>{
     .map(m=>m.name.replace('models/','') as string)
     .sort((a,b)=>parseFloat(b.split('-')[1])-parseFloat(a.split('-')[1])||Number(a.endsWith('-lite'))-Number(b.endsWith('-lite')));
   const env=Deno.env.get('GEMINI_MODEL');
-  const list=[...(env?[env]:[]),...ok.filter(m=>m!==env)];
+  // speed first: newest lite, newest full flash, then the next lite. Recipes are short and every draft is reviewed by a person.
+  const lite=ok.filter(m=>m.endsWith('-lite')),full=ok.filter(m=>!m.endsWith('-lite'));
+  const auto=[lite[0],full[0],lite[1],full[1]].filter(Boolean) as string[];
+  const list=[...(env?[env]:[]),...auto.filter(m=>m!==env)];
   if(!list.length)throw new Error('No Gemini flash model available for this key. Set GEMINI_MODEL.');
   return list.slice(0,3);
 }
@@ -55,7 +58,9 @@ async function generate(payload:any):Promise<{raw:string;model:string}>{
     for(let attempt=0;attempt<2;attempt++){
       const left=T_ALL-(Date.now()-t0);if(left<8000){busy=true;break}
       const think=attempt===0; // second try: plain request, in case this model rejects the thinking setting
-      const body=JSON.stringify({...payload,generationConfig:{...payload.generationConfig,...(think?{thinkingConfig:{thinkingBudget:0}}:{})}});
+      const major=parseFloat(model.split('-')[1]); // Gemini 3+ uses thinkingLevel, 2.x uses thinkingBudget
+      const thinkCfg=major>=3?{thinkingLevel:'minimal'}:{thinkingBudget:0};
+      const body=JSON.stringify({...payload,generationConfig:{...payload.generationConfig,...(think?{thinkingConfig:thinkCfg}:{})}});
       let r:Response;
       try{r=await fetch(`${API}/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':KEY,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(Math.min(T_CALL,left))})}
       catch{busy=true;last=`${model} took too long`;break}
@@ -93,9 +98,9 @@ Deno.serve(async req=>{
     if(text)parts.push({text:'RECIPE TEXT:\n'+text});
     if(file)parts.push({inline_data:{mime_type:file.mime,data:file.base64}});
 
-    const {raw,model}=await generate({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}});
+    const t0=Date.now();const {raw,model}=await generate({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:SCHEMA,temperature:0}});
     const res=sanitize(JSON.parse(raw),text);
     if(res.error)return json({error:res.error},422);
-    return json({recipe:res.recipe,model});
+    return json({recipe:res.recipe,model,ms:Date.now()-t0});
   }catch(e){return json({error:String((e as Error).message||e)},500)}
 });
