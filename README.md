@@ -7,6 +7,6 @@ Tablet PWA (Vite + Preact). Recipes load from Supabase and are cached on the dev
     npm run dev
     npm run build                # output: dist/
 
-Cloudflare Pages: build command `npm run build`, output `dist`, env vars `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+Cloudflare (Workers static assets): build `npm run build`, deploy `npx wrangler deploy` (see wrangler.jsonc). Build variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`.
 
 Database schema: `supabase/migrations/`.

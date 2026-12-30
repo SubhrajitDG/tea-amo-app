@@ -1,0 +1,5 @@
+{
+  "name": "tea-amo",
+  "compatibility_date": "2026-12-30",
+  "assets": { "directory": "./dist" }
+}
